@@ -44,7 +44,7 @@ export default function Login({ onLogin, onHome }) {
   return (
     <div className="login-wrap">
       <section className="login-brand">
-        <div className="lb-orbit" aria-hidden><i /><i /><i /></div>
+        <div className="lb-orbit" aria-hidden><i /><i /></div>
 
         <header className="lb-logo">
           <span className="mark">＋</span>

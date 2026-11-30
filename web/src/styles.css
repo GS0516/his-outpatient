@@ -361,10 +361,6 @@ body {
 }
 .lb-orbit i:nth-child(1) { width: 420px; height: 420px; animation: fxSpin 34s linear infinite; border-style: dashed; }
 .lb-orbit i:nth-child(2) { width: 620px; height: 620px; animation: fxSpin 52s linear infinite reverse; border-color: rgba(37, 99, 235, .14); }
-.lb-orbit i:nth-child(3) {
-  width: 12px; height: 12px; background: linear-gradient(135deg, #12a594, #2563eb);
-  border: 0; left: calc(50% + 210px); top: calc(42% - 6px); box-shadow: 0 0 0 6px rgba(18,165,148,.12);
-}
 
 .login-panel { position: relative; background: transparent; }
 /* 右侧不再另铺点阵，只留一层柔光，和左半边融成一片 */
