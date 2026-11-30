@@ -723,3 +723,169 @@ body {
   38% { transform: translate3d(104px, 58px, 0); }
   72% { transform: translate3d(-72px, -52px, 0); }
 }
+
+/* ==========================================================================
+   玻璃拟态统一层：半透明底 + 背景模糊 + 内侧高光 + 柔和投影
+   注意保留对比度：面板一律取白色半透，文字仍用深色 ink
+   ========================================================================== */
+:root {
+  --glass-bg: rgba(255, 255, 255, .56);
+  --glass-bg-strong: rgba(255, 255, 255, .74);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-blur: blur(18px) saturate(165%);
+  --glass-shadow: 0 18px 40px -32px rgba(16, 42, 74, .55);
+  --glass-inner: inset 0 1px 0 rgba(255, 255, 255, .78);
+}
+
+/* 让玻璃后面有色可透 */
+.shell {
+  background:
+    radial-gradient(900px 620px at 8% -6%, rgba(18, 165, 148, .12), transparent 62%),
+    radial-gradient(820px 560px at 96% 4%, rgba(37, 99, 235, .11), transparent 60%),
+    radial-gradient(700px 520px at 50% 108%, rgba(124, 156, 247, .12), transparent 64%);
+}
+.main { background: transparent; }
+
+/* ---------------- 骨架 ---------------- */
+.side {
+  background: rgba(255, 255, 255, .58);
+  backdrop-filter: var(--glass-blur);
+  border-right: 1px solid rgba(255, 255, 255, .6);
+  box-shadow: 1px 0 0 rgba(190, 214, 232, .55);
+}
+.top {
+  background: rgba(255, 255, 255, .52);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid rgba(255, 255, 255, .62);
+  box-shadow: 0 1px 0 rgba(190, 214, 232, .45);
+}
+
+/* ---------------- 面板 ---------------- */
+.card, .kpi, .pt-card {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--glass-inner);
+}
+.card:hover, .kpi:hover, .pt-card:hover {
+  background: rgba(255, 255, 255, .66);
+  box-shadow: 0 22px 46px -34px rgba(16, 42, 74, .6), var(--glass-inner);
+}
+.card-hd {
+  background: rgba(255, 255, 255, .26);
+  border-bottom: 1px solid rgba(255, 255, 255, .6);
+}
+.card-bd { background: transparent; }
+.modal-hd { background: rgba(255, 255, 255, .3); border-bottom: 1px solid rgba(255, 255, 255, .6); }
+.modal-ft { background: rgba(255, 255, 255, .34); border-top: 1px solid rgba(255, 255, 255, .6); }
+
+/* ---------------- 表格 ---------------- */
+.tbl th {
+  background: rgba(255, 255, 255, .42);
+  backdrop-filter: blur(10px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, .6);
+}
+.tbl td { border-bottom: 1px solid rgba(203, 222, 238, .45); }
+.tbl tbody tr { transition: background .16s ease, box-shadow .16s ease; }
+.tbl tbody tr:hover { background: rgba(255, 255, 255, .52); }
+
+/* ---------------- 队列 / 页签 ---------------- */
+.tabs { background: rgba(255, 255, 255, .22); border-bottom: 1px solid rgba(255, 255, 255, .55); }
+.tab.on { background: rgba(255, 255, 255, .45); border-radius: 8px 8px 0 0; }
+.q-item.on {
+  background: rgba(255, 255, 255, .62);
+  border-color: rgba(191, 233, 228, .95);
+  backdrop-filter: blur(10px) saturate(150%);
+  box-shadow: var(--glass-inner), 0 12px 24px -22px rgba(12, 111, 104, .9);
+}
+
+/* ---------------- 表单 ---------------- */
+.input, .select, .textarea {
+  background: rgba(255, 255, 255, .62);
+  border-color: rgba(255, 255, 255, .78);
+  backdrop-filter: blur(8px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 1px 2px rgba(16, 42, 74, .04);
+}
+.input:focus, .select:focus, .textarea:focus {
+  background: rgba(255, 255, 255, .88);
+  border-color: #5fb8ae;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 3px rgba(15, 143, 134, .12);
+}
+
+/* ---------------- 按钮 ---------------- */
+.btn {
+  background: rgba(255, 255, 255, .55);
+  border-color: rgba(255, 255, 255, .8);
+  backdrop-filter: blur(10px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 6px 16px -14px rgba(16, 42, 74, .55);
+}
+.btn:hover { background: rgba(255, 255, 255, .82); }
+.btn-primary {
+  background: linear-gradient(135deg, #12a594, #0b7fd0 55%, #2563eb);
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 12px 26px -18px rgba(37, 99, 235, .95);
+}
+.btn-primary:hover {
+  background: linear-gradient(135deg, #16b3a1, #1288dc 55%, #2f6ff0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 16px 30px -18px rgba(37, 99, 235, 1);
+}
+.btn-ghost { background: transparent; box-shadow: none; backdrop-filter: none; }
+.btn-danger, .btn-ok { backdrop-filter: blur(8px); }
+
+/* ---------------- 标签与提示 ---------------- */
+.tag { background: rgba(255, 255, 255, .58); border-color: rgba(255, 255, 255, .72); backdrop-filter: blur(6px); }
+.tag-ok { background: rgba(238, 250, 244, .78); border-color: rgba(198, 235, 218, .9); }
+.tag-warn { background: rgba(255, 247, 234, .8); border-color: rgba(246, 224, 184, .95); }
+.tag-danger { background: rgba(253, 241, 242, .8); border-color: rgba(244, 201, 207, .95); }
+.tag-brand { background: rgba(234, 250, 248, .78); border-color: rgba(191, 233, 228, .95); }
+
+.alert { backdrop-filter: blur(10px) saturate(140%); }
+.alert-danger { background: rgba(253, 242, 243, .72); border-color: rgba(244, 204, 210, .8); }
+.alert-warn { background: rgba(255, 248, 236, .74); border-color: rgba(246, 224, 184, .85); }
+.alert-ok { background: rgba(239, 250, 245, .74); border-color: rgba(198, 235, 218, .85); }
+.alert-info { background: rgba(239, 245, 255, .74); border-color: rgba(207, 223, 251, .85); }
+
+/* ---------------- 弹层 ---------------- */
+.overlay { background: rgba(12, 26, 44, .30); backdrop-filter: blur(6px); }
+.modal {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 50px 100px -50px rgba(15, 30, 51, .6), inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+
+/* ---------------- 空状态 ---------------- */
+.empty {
+  background-color: rgba(255, 255, 255, .35);
+  border-color: rgba(255, 255, 255, .75);
+  backdrop-filter: blur(8px);
+}
+
+/* ---------------- 登录页 ---------------- */
+.login-card {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 40px 80px -46px rgba(16, 42, 74, .6), inset 0 1px 0 rgba(255, 255, 255, .85);
+}
+.lb-feats li {
+  background: rgba(255, 255, 255, .46);
+  border-color: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(12px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+}
+.lb-feats li:hover { background: rgba(255, 255, 255, .66); }
+.lb-meta, .lb-foot, .lp-note { text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+
+/* ---------------- 退化：不支持背景模糊时用实色 ---------------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .kpi, .pt-card, .modal, .login-card, .side, .top,
+  .input, .select, .textarea, .btn, .q-item.on, .lb-feats li {
+    background: rgba(255, 255, 255, .96);
+  }
+}
+
+/* 动效降级 */
+@media (prefers-reduced-motion: reduce) {
+  .card:hover, .kpi:hover, .pt-card:hover { transform: none; }
+}
