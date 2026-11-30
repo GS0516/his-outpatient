@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --bg: #f2f7fc;
   --panel: #fff;
   --line: #e3eaf3;
@@ -57,12 +57,23 @@ table { border-collapse: collapse; width: 100%; }
 .btn-ghost:hover { background: #eaf2fb; }
 
 /* ---------- 登录 ---------- */
-.login-wrap { display: grid; grid-template-columns: 1.02fr .98fr; min-height: 100%; }
-.login-brand {
-  position: relative; overflow: hidden; padding: 48px 54px; display: flex; flex-direction: column; justify-content: space-between;
-  background: linear-gradient(150deg, #d8f3ee, #dbe9fd 48%, #e8e6ff); color: var(--ink);
+.login-wrap {
+  display: grid; grid-template-columns: 1.02fr .98fr; min-height: 100%;
+  position: relative; overflow: hidden;
+  background: linear-gradient(150deg, #d8f3ee, #dbe9fd 48%, #e8e6ff);
 }
-.login-brand::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(15,143,134,.16) 1px, transparent 1px); background-size: 22px 22px; opacity: .5; }
+/* 整页统一点阵，左右两侧共用同一张底 */
+.login-wrap::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(rgba(15, 143, 134, .16) 1px, transparent 1px);
+  background-size: 22px 22px; opacity: .5;
+}
+.login-wrap > * { position: relative; z-index: 1; }
+.login-brand {
+  position: relative; overflow: visible; padding: 48px 54px; display: flex; flex-direction: column; justify-content: space-between;
+  background: transparent; color: var(--ink);
+}
+.login-brand::before { content: none; }
 .login-brand > * { position: relative; z-index: 1; }
 .lb-logo { display: flex; align-items: center; gap: 12px; font-weight: 700; }
 .lb-logo .mark { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, #12a594, #2563eb); display: grid; place-items: center; color: #fff; font-size: 20px; }
@@ -351,7 +362,7 @@ body {
 
 /* ---------------- 登录页 ---------------- */
 .login-brand { overflow: hidden; }
-.lb-orbit { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.lb-orbit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
 .lb-orbit i {
   position: absolute; border-radius: 50%; border: 1px solid rgba(18, 165, 148, .18);
   left: 50%; top: 42%; transform: translate(-50%, -50%);
@@ -380,14 +391,13 @@ body {
 .lb-checks b { font-weight: 600; color: var(--ink); }
 .lb-checks span { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
 
-.login-panel { position: relative; }
+.login-panel { position: relative; background: transparent; }
+/* 右侧不再另铺点阵，只留一层柔光，和左半边融成一片 */
 .login-panel::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background-image: radial-gradient(rgba(37, 99, 235, .07) 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: radial-gradient(circle at 60% 40%, #000, transparent 70%);
-  -webkit-mask-image: radial-gradient(circle at 60% 40%, #000, transparent 70%);
+  background: radial-gradient(560px 460px at 62% 34%, rgba(255, 255, 255, .55), transparent 72%);
 }
+.login-panel > * { position: relative; z-index: 1; }
 .login-card { position: relative; transition: transform .35s cubic-bezier(.2,.7,.3,1), box-shadow .35s ease; }
 .login-card:hover { transform: translateY(-3px); box-shadow: 0 26px 50px -34px rgba(16, 42, 74, .55); }
 
