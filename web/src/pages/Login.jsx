@@ -124,7 +124,7 @@ export default function Login({ onLogin, onHome }) {
                 忘记口令 / 修改口令
               </button>
               <span className="dot-sep" />
-              <span className="tiny muted">需旧口令或绑定手机验证码</span>
+              <span className="tiny muted">需绑定手机验证码</span>
             </div>
 
             <div className="demo">
@@ -173,8 +173,6 @@ export default function Login({ onLogin, onHome }) {
 
 function ResetModal({ onClose, onDone, initialUsername }) {
   const [username, setUsername] = useState(initialUsername || '')
-  const [mode, setMode] = useState('old')
-  const [oldPw, setOldPw] = useState('')
   const [code, setCode] = useState('')
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
@@ -212,8 +210,7 @@ function ResetModal({ onClose, onDone, initialUsername }) {
     e.preventDefault()
     setErr('')
     if (!username.trim()) return setErr('请填写登录账号')
-    if (mode === 'old' && !oldPw) return setErr('请输入旧口令')
-    if (mode === 'sms' && !code.trim()) return setErr('请输入短信验证码')
+    if (!code.trim()) return setErr('请先获取并填写短信验证码')
     if (pw.length < 8) return setErr('新口令至少 8 位')
     if (pw !== pw2) return setErr('两次输入的新口令不一致')
     setBusy(true)
@@ -221,8 +218,7 @@ function ResetModal({ onClose, onDone, initialUsername }) {
       const r = await api.selfReset({
         username: username.trim(),
         password: pw,
-        oldPassword: mode === 'old' ? oldPw : '',
-        smsCode: mode === 'sms' ? code.trim() : '',
+        smsCode: code.trim(),
       })
       onDone(r)
     } catch (e2) {
@@ -241,8 +237,8 @@ function ResetModal({ onClose, onDone, initialUsername }) {
         </button>
       </>}>
       <div className="alert alert-info">
-        为确认是本人操作，需要先通过一次身份验证：填写<strong>旧口令</strong>，或使用
-        <strong>绑定手机号收到的验证码</strong>。管理员不经手您的口令。
+        为确认是本人操作，重置口令需要<strong>绑定手机号收到的验证码</strong>。
+        没绑定手机号或收不到验证码，请联系系统管理员在「账号发放」中处理。
       </div>
 
       <div className="field">
@@ -251,32 +247,17 @@ function ResetModal({ onClose, onDone, initialUsername }) {
           placeholder="如 doctor" autoComplete="username" />
       </div>
 
-      <div className="flex gap6" style={{ marginBottom: 12 }}>
-        <button type="button" className={'btn btn-xs' + (mode === 'old' ? ' btn-primary' : '')}
-          onClick={() => { setMode('old'); setErr('') }}>用旧口令验证</button>
-        <button type="button" className={'btn btn-xs' + (mode === 'sms' ? ' btn-primary' : '')}
-          onClick={() => { setMode('sms'); setErr('') }}>用手机验证码</button>
+      <div className="field">
+        <label>短信验证码{hint ? `（发送至 ${hint}）` : ''}</label>
+        <div className="flex gap8">
+          <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)}
+            placeholder="6 位数字" maxLength={6} inputMode="numeric" />
+          <button type="button" className="btn" disabled={busy || cool > 0} onClick={sendCode}
+            style={{ whiteSpace: 'nowrap' }}>
+            {cool > 0 ? `${cool}s 后重发` : '获取验证码'}
+          </button>
+        </div>
       </div>
-
-      {mode === 'old' ? (
-        <div className="field">
-          <label>旧口令</label>
-          <input className="input" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)}
-            placeholder="当前正在使用的密码" autoComplete="current-password" />
-        </div>
-      ) : (
-        <div className="field">
-          <label>短信验证码{hint ? `（发送至 ${hint}）` : ''}</label>
-          <div className="flex gap8">
-            <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)}
-              placeholder="6 位数字" maxLength={6} inputMode="numeric" />
-            <button type="button" className="btn" disabled={busy || cool > 0} onClick={sendCode}
-              style={{ whiteSpace: 'nowrap' }}>
-              {cool > 0 ? `${cool}s 后重发` : '获取验证码'}
-            </button>
-          </div>
-        </div>
-      )}
 
       {info && <div className="alert alert-ok" style={{ marginBottom: 10 }}>{info}</div>}
 

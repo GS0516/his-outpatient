@@ -104,8 +104,8 @@ def reset_code(payload: ResetCodeIn, request: Request, db: Session = Depends(get
     audit(db, None, "申请重置验证码", "auth", target.username, sms.mask_phone(target.phone), request)
     db.commit()
     resp["hint"] = sms.mask_phone(target.phone)
-    if not delivered and sms.DEMO_MODE and sms.DEMO_ECHO:
-        # 仅当显式开启 SMS_DEMO_ECHO 时回显，默认关闭，公网实例不会因此被接管
+    if not delivered and sms.demo_echo_allowed():
+        # 演示回显：未接网关且显式开启（可设过期时间），公网实例慎用
         resp["demoCode"] = code
     return resp
 
@@ -117,20 +117,13 @@ def reset_password(payload: SelfResetIn, request: Request, db: Session = Depends
         raise HTTPException(status_code=429, detail="重置尝试过于频繁，请稍后再试")
 
     target = find_active_user(db, payload.username)
-    invalid = HTTPException(status_code=400, detail="账号不存在、已停用，或验证信息不正确")
+    invalid = HTTPException(status_code=400, detail="账号不存在、已停用，或验证码不正确")
     if not target:
         raise invalid
 
-    if payload.old_password:
-        if not verify_password(payload.old_password, target.password_hash):
-            raise invalid
-        method = "旧口令"
-    elif payload.sms_code:
-        if not sms.verify(f"user:{target.id}", payload.sms_code):
-            raise invalid
-        method = "手机验证码"
-    else:
-        raise HTTPException(status_code=400, detail="请选择验证方式：输入旧口令，或获取手机验证码")
+    if not sms.verify(f"user:{target.id}", payload.sms_code):
+        raise invalid
+    method = "手机验证码"
 
     problem = password_problem(payload.password)
     if problem:

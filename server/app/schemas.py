@@ -95,8 +95,7 @@ class ResetCodeIn(ApiModel):
 
 
 class SelfResetIn(ApiModel):
-    """登录页自助重置：旧口令 或 手机验证码，二者其一。"""
+    """登录页自助重置：只认绑定手机收到的验证码。"""
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
-    old_password: str = Field(default="", max_length=128)
-    sms_code: str = Field(default="", max_length=8)
+    sms_code: str = Field(min_length=1, max_length=8)

@@ -5,7 +5,8 @@
     SMS_KEY       网关鉴权头（可选，Authorization: Bearer）
     SMS_CODE_TTL  验证码有效期秒数，默认 300
     SMS_MAX_TRIES 单个验证码最多校验次数，默认 5
-    SMS_DEMO_ECHO 未配置网关时是否把验证码回显给调用方（默认关闭，公网实例切勿开启）
+    SMS_DEMO_ECHO 未配置网关时是否把验证码回显给调用方（默认关闭，公网实例慎用）
+    SMS_DEMO_ECHO_UNTIL 回显的截止时间（ISO 8601），到点自动关闭，留空表示不限期
 
 未配置 SMS_WEBHOOK 时不真的发短信：验证码写入日志，方便课程演示；
 只有显式设置 SMS_DEMO_ECHO=1 时才会在接口响应里回显验证码。
@@ -15,6 +16,7 @@ import os
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
 
 import httpx
 
@@ -27,6 +29,23 @@ MAX_TRIES = int(os.getenv("SMS_MAX_TRIES", "5"))
 TIMEOUT = float(os.getenv("SMS_TIMEOUT", "8"))
 DEMO_MODE = not WEBHOOK
 DEMO_ECHO = (os.getenv("SMS_DEMO_ECHO") or "").strip().lower() in ("1", "true", "yes", "on")
+DEMO_ECHO_UNTIL = (os.getenv("SMS_DEMO_ECHO_UNTIL") or "").strip()
+
+
+def demo_echo_allowed() -> bool:
+    """演示回显是否生效：需同时满足 演示模式 + 开关 + 未过期。"""
+    if not (DEMO_MODE and DEMO_ECHO):
+        return False
+    if not DEMO_ECHO_UNTIL:
+        return True
+    try:
+        until = datetime.fromisoformat(DEMO_ECHO_UNTIL.replace("Z", "+00:00"))
+    except ValueError:
+        log.warning("SMS_DEMO_ECHO_UNTIL 格式无法解析，按不限期处理：%s", DEMO_ECHO_UNTIL)
+        return True
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) < until
 
 _lock = threading.Lock()
 _codes: dict[str, dict] = {}

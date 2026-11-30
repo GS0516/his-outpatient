@@ -138,32 +138,26 @@ def test_admin_reset_password(client, admin):
     assert weak.status_code == 400
 
 
-# ---------------------------------------------------------------- 登录页自助重置
-def test_self_reset_with_old_password(client, admin):
-    user, old = make_user(client, admin, username="selfreset", phone="13800001111")
-    r = client.post("/api/auth/reset", json={"username": "selfreset", "oldPassword": old,
-                                             "password": "Newpass123"})
-    assert r.status_code == 200, r.text
-    assert r.json()["verifiedBy"] == "旧口令"
-    assert client.post("/api/auth/login", json={"username": "selfreset", "password": old}).status_code == 401
-    assert client.post("/api/auth/login", json={"username": "selfreset", "password": "Newpass123"}).status_code == 200
+# ---------------------------------------------------------------- 登录页自助重置（仅手机验证码）
+def test_self_reset_requires_sms_code(client, admin):
+    """没有验证码一律不受理：字段缺失 422，验证码错误 400。"""
+    make_user(client, admin, username="nocode", phone="13800001111")
+    missing = client.post("/api/auth/reset", json={"username": "nocode", "password": "Abcd1234"})
+    assert missing.status_code == 422
 
-    # 新口令不能与旧口令相同
-    same = client.post("/api/auth/reset", json={"username": "selfreset", "oldPassword": "Newpass123",
-                                                "password": "Newpass123"})
-    assert same.status_code == 400
-
-
-def test_self_reset_rejects_bad_proof(client, admin):
-    user, old = make_user(client, admin, username="badproof")
-    wrong = client.post("/api/auth/reset", json={"username": "badproof",
-                                                 "oldPassword": "nope-1234", "password": "Abcd1234"})
+    wrong = client.post("/api/auth/reset", json={"username": "nocode", "smsCode": "000000",
+                                                 "password": "Abcd1234"})
     assert wrong.status_code == 400
-    none = client.post("/api/auth/reset", json={"username": "badproof", "password": "Abcd1234"})
-    assert none.status_code == 400 and "验证" in none.json()["detail"]
-    # 弱口令同样被拦
-    weak = client.post("/api/auth/reset", json={"username": "badproof",
-                                                "oldPassword": old, "password": "abc"})
+
+
+def test_self_reset_rejects_weak_password(client, admin, monkeypatch):
+    from app import sms
+    monkeypatch.setattr(sms, "DEMO_ECHO", True)
+
+    make_user(client, admin, username="weakreset", phone="13800001112")
+    code = client.post("/api/auth/reset/code", json={"username": "weakreset"}).json()["demoCode"]
+    weak = client.post("/api/auth/reset", json={"username": "weakreset", "smsCode": code,
+                                                "password": "abc"})
     assert weak.status_code == 400
 
 
@@ -185,6 +179,7 @@ def test_self_reset_with_sms_code(client, admin, monkeypatch):
                                               "password": "Sms@12345"})
     assert ok.status_code == 200 and ok.json()["verifiedBy"] == "手机验证码"
     assert client.post("/api/auth/login", json={"username": "sms_doc", "password": "Sms@12345"}).status_code == 200
+    assert client.post("/api/auth/login", json={"username": "sms_doc", "password": old}).status_code == 401
 
     # 验证码一次性
     again = client.post("/api/auth/reset", json={"username": "sms_doc", "smsCode": code,
@@ -193,9 +188,9 @@ def test_self_reset_with_sms_code(client, admin, monkeypatch):
 
 
 def test_reset_code_does_not_leak_accounts(client, admin):
-    """未注册账号 / 未绑定手机号，返回同样的通用提示，且不回显验证码。"""
+    """未注册账号 / 未绑定手机号，返回同样的通用提示，且默认不回显验证码。"""
     from app import sms
-    assert sms.DEMO_ECHO is False          # 默认关闭回显
+    assert sms.demo_echo_allowed() is False
 
     r1 = client.post("/api/auth/reset/code", json={"username": "no_such_user_xyz"})
     assert r1.status_code == 200
@@ -209,7 +204,7 @@ def test_reset_code_does_not_leak_accounts(client, admin):
 
 
 def test_self_reset_unknown_user_generic_error(client):
-    r = client.post("/api/auth/reset", json={"username": "ghost_user", "oldPassword": "x1234567",
+    r = client.post("/api/auth/reset", json={"username": "ghost_user", "smsCode": "123456",
                                              "password": "Abcd1234"})
     assert r.status_code == 400
     assert "账号不存在" in r.json()["detail"]
