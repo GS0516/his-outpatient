@@ -1054,9 +1054,8 @@ function UsersModal({ onClose, notify, me }) {
   const [rows, setRows] = useState(null)
   const [busy, setBusy] = useState(false)
   const [issued, setIssued] = useState(null)
-  const [showForm, setShowForm] = useState(false)
+  const [panel, setPanel] = useState(null)          // { mode:'create' } | { mode:'edit', user }
   const [form, setForm] = useState(EMPTY_USER)
-  const [editing, setEditing] = useState(null)
   const [editForm, setEditForm] = useState(EMPTY_EDIT)
 
   const load = () => api.users().then(setRows).catch((e) => notify(e.message, 'danger'))
@@ -1065,14 +1064,24 @@ function UsersModal({ onClose, notify, me }) {
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const setEdit = (k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.value }))
 
+  function openCreate() {
+    setForm(EMPTY_USER)
+    setPanel({ mode: 'create' })
+  }
+
+  function openEdit(row) {
+    setEditForm({ name: row.name, role: row.role, dept: row.dept || '内科',
+      title: row.title || '', phone: row.phone || '' })
+    setPanel({ mode: 'edit', user: row })
+  }
+
   async function create() {
     if (!form.username.trim() || !form.name.trim()) return notify('账号与姓名不能为空', 'warn')
     setBusy(true)
     try {
       const res = await api.createUser(form)
       setIssued({ title: `账号已创建：${res.user.username}`, username: res.user.username, password: res.password })
-      setForm(EMPTY_USER)
-      setShowForm(false)
+      setPanel(null)
       load()
       notify('账号已创建，初始口令只显示一次')
     } catch (e) {
@@ -1082,20 +1091,12 @@ function UsersModal({ onClose, notify, me }) {
     }
   }
 
-  function startEdit(row) {
-    setEditing(row)
-    setEditForm({ name: row.name, role: row.role, dept: row.dept || '内科',
-      title: row.title || '', phone: row.phone || '' })
-    setShowForm(false)
-    setIssued(null)
-  }
-
   async function saveEdit() {
     if (!editForm.name.trim()) return notify('姓名不能为空', 'warn')
     setBusy(true)
     try {
-      await api.updateUser(editing.id, editForm)
-      setEditing(null)
+      await api.updateUser(panel.user.id, editForm)
+      setPanel(null)
       load()
       notify('账号信息已更新')
     } catch (e) {
@@ -1126,156 +1127,157 @@ function UsersModal({ onClose, notify, me }) {
     }
   }
 
+  const isCreate = panel?.mode === 'create'
+
   return (
-    <Modal title="账号发放与权限" width={820} onClose={onClose}
-      footer={<>
-        <button className="btn" onClick={onClose}>关闭</button>
-        <button className="btn btn-primary" disabled={busy}
-          onClick={() => { setShowForm((v) => !v); setEditing(null) }}>
-          {showForm ? '收起表单' : '新建账号'}
-        </button>
-      </>}>
-      <div className="alert alert-info">
-        新建账号或重置口令后，初始口令<strong>只显示一次</strong>；账号建好之后可随时用「编辑」修改姓名、科室、职称、手机号与角色。
-        患者若忘记口令，请在登录页使用「忘记口令」自助重置。
-      </div>
-
-      {issued && (
-        <div className="alert alert-ok" style={{ display: 'block' }}>
-          <b>{issued.title}</b>
-          <div className="flex gap8" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-            <input className="input mono" style={{ maxWidth: 180 }} readOnly value={issued.username} />
-            <input className="input mono" style={{ maxWidth: 220 }} readOnly value={issued.password}
-              onFocus={(e) => e.target.select()} />
-            <button className="btn btn-xs" onClick={() => setIssued(null)}>我已记录</button>
-          </div>
-          <div className="tiny muted" style={{ marginTop: 6 }}>口令未保存到任何地方，关闭后无法再查看，只能重新重置。</div>
+    <>
+      <Modal title="账号发放与权限" width={820} onClose={onClose}
+        footer={<>
+          <button className="btn" onClick={onClose}>关闭</button>
+          <button className="btn btn-primary" onClick={openCreate}>新建账号</button>
+        </>}>
+        <div className="alert alert-info">
+          新建账号或重置口令后，初始口令<strong>只显示一次</strong>；账号资料可随时用「编辑」修改。
+          患者若忘记口令，请在登录页使用「忘记口令」自助重置。
         </div>
-      )}
 
-      {showForm && (
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div className="card-hd"><h3>新建账号</h3></div>
-          <div className="card-bd">
-            <div className="row2">
-              <div className="field">
-                <label>登录账号</label>
-                <input className="input mono" value={form.username} onChange={set('username')} placeholder="如 zhangsan" />
-              </div>
-              <div className="field">
-                <label>姓名</label>
-                <input className="input" value={form.name} onChange={set('name')} placeholder="如 张三" />
-              </div>
-              <div className="field">
-                <label>角色</label>
-                <select className="input" value={form.role} onChange={set('role')}>
-                  <option value="doctor">医生（可接诊开方）</option>
-                  <option value="admin">管理员（只读 · 运维）</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>科室</label>
-                <select className="input" value={form.dept} onChange={set('dept')}>
-                  {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label>职称</label>
-                <input className="input" value={form.title} onChange={set('title')} placeholder="如 主治医师" />
-              </div>
-              <div className="field">
-                <label>手机号（用于自助重置口令）</label>
-                <input className="input mono" value={form.phone} onChange={set('phone')} placeholder="选填，11 位手机号" />
-              </div>
-              <div className="field">
-                <label>初始口令（留空自动生成）</label>
-                <input className="input mono" value={form.password} onChange={set('password')} placeholder="至少 8 位，含字母与数字" />
-              </div>
+        {issued && (
+          <div className="alert alert-ok" style={{ display: 'block' }}>
+            <b>{issued.title}</b>
+            <div className="flex gap8" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+              <input className="input mono" style={{ maxWidth: 180 }} readOnly value={issued.username} />
+              <input className="input mono" style={{ maxWidth: 220 }} readOnly value={issued.password}
+                onFocus={(e) => e.target.select()} />
+              <button className="btn btn-xs" onClick={() => setIssued(null)}>我已记录</button>
             </div>
-            <div className="flex gap8" style={{ marginTop: 4 }}>
-              <button className="btn btn-primary" disabled={busy} onClick={create}>{busy ? '创建中…' : '创建账号'}</button>
-              <button className="btn" onClick={() => { setForm(EMPTY_USER); setShowForm(false) }}>取消</button>
-            </div>
+            <div className="tiny muted" style={{ marginTop: 6 }}>口令未保存到任何地方，关闭后无法再查看，只能重新重置。</div>
           </div>
-        </div>
-      )}
+        )}
 
-      {editing && (
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div className="card-hd">
-            <h3>编辑账号 · <span className="mono">{editing.username}</span></h3>
-            <span className="tiny muted">登录账号不可修改</span>
-          </div>
-          <div className="card-bd">
-            <div className="row2">
-              <div className="field">
-                <label>姓名</label>
-                <input className="input" value={editForm.name} onChange={setEdit('name')} />
-              </div>
-              <div className="field">
-                <label>角色</label>
-                <select className="input" value={editForm.role} onChange={setEdit('role')}>
-                  <option value="doctor">医生</option>
-                  <option value="admin">管理员</option>
-                </select>
-              </div>
-              <div className="field">
-                <label>科室</label>
-                <select className="input" value={editForm.dept} onChange={setEdit('dept')}>
-                  {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label>职称</label>
-                <input className="input" value={editForm.title} onChange={setEdit('title')} placeholder="如 主任医师" />
-              </div>
-              <div className="field span2">
-                <label>手机号（用于自助重置口令，留空表示解绑）</label>
-                <input className="input mono" value={editForm.phone} onChange={setEdit('phone')} placeholder="11 位手机号" />
-              </div>
-            </div>
-            <div className="flex gap8" style={{ marginTop: 4 }}>
-              <button className="btn btn-primary" disabled={busy} onClick={saveEdit}>{busy ? '保存中…' : '保存修改'}</button>
-              <button className="btn" onClick={() => setEditing(null)}>取消</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="table-wrap">
-        <table className="tbl" style={{ width: '100%' }}>
-          <thead>
-            <tr>
-              <th>账号</th><th>姓名</th><th>角色</th><th>科室</th><th>手机号</th><th>状态</th>
-              <th style={{ textAlign: 'right' }}>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows === null && <tr><td colSpan={7} className="muted small">加载中…</td></tr>}
-            {rows && rows.length === 0 && <tr><td colSpan={7} className="muted small">暂无账号</td></tr>}
-            {(rows || []).map((r) => (
-              <tr key={r.id}>
-                <td className="mono">
-                  {r.username}
-                  {r.id === me.id && <span className="tag" style={{ marginLeft: 6 }}>当前</span>}
-                </td>
-                <td>{r.name}</td>
-                <td><span className={'tag ' + (r.role === 'admin' ? 'tag-brand' : 'tag-ok')}>{ROLE_LABEL[r.role] || r.role}</span></td>
-                <td>{r.dept}{r.title ? ' · ' + r.title : ''}</td>
-                <td className="mono tiny">{r.phoneMasked || '未绑定'}</td>
-                <td><span className={'tag ' + (r.active ? 'tag-ok' : 'tag-danger')}>{r.active ? '启用' : '停用'}</span></td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-xs" onClick={() => startEdit(r)}>编辑</button>
-                  <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => resetPassword(r)}>重置口令</button>
-                  <button className="btn btn-xs" style={{ marginLeft: 6 }}
-                    disabled={r.id === me.id}
-                    onClick={() => toggleActive(r)}>{r.active ? '停用' : '启用'}</button>
-                </td>
+        <div className="table-wrap">
+          <table className="tbl" style={{ width: '100%' }}>
+            <thead>
+              <tr>
+                <th>账号</th><th>姓名</th><th>角色</th><th>科室</th><th>手机号</th><th>状态</th>
+                <th style={{ textAlign: 'right' }}>操作</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Modal>
+            </thead>
+            <tbody>
+              {rows === null && <tr><td colSpan={7} className="muted small">加载中…</td></tr>}
+              {rows && rows.length === 0 && <tr><td colSpan={7} className="muted small">暂无账号</td></tr>}
+              {(rows || []).map((r) => (
+                <tr key={r.id}>
+                  <td className="mono">
+                    {r.username}
+                    {r.id === me.id && <span className="tag" style={{ marginLeft: 6 }}>当前</span>}
+                  </td>
+                  <td>{r.name}</td>
+                  <td><span className={'tag ' + (r.role === 'admin' ? 'tag-brand' : 'tag-ok')}>{ROLE_LABEL[r.role] || r.role}</span></td>
+                  <td>{r.dept}{r.title ? ' · ' + r.title : ''}</td>
+                  <td className="mono tiny">{r.phoneMasked || '未绑定'}</td>
+                  <td><span className={'tag ' + (r.active ? 'tag-ok' : 'tag-danger')}>{r.active ? '启用' : '停用'}</span></td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button className="btn btn-xs" onClick={() => openEdit(r)}>编辑</button>
+                    <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => resetPassword(r)}>重置口令</button>
+                    <button className="btn btn-xs" style={{ marginLeft: 6 }}
+                      disabled={r.id === me.id}
+                      onClick={() => toggleActive(r)}>{r.active ? '停用' : '启用'}</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+
+      {panel && (
+        <Modal
+          title={isCreate ? '新建账号' : `编辑账号 · ${panel.user.username}`}
+          width={560}
+          onClose={() => setPanel(null)}
+          footer={<>
+            <button className="btn" onClick={() => setPanel(null)}>取消</button>
+            <button className="btn btn-primary" disabled={busy}
+              onClick={isCreate ? create : saveEdit}>
+              {busy ? '保存中…' : isCreate ? '创建账号' : '保存修改'}
+            </button>
+          </>}>
+          {isCreate ? (
+            <>
+              <div className="row2">
+                <div className="field">
+                  <label>登录账号</label>
+                  <input className="input mono" value={form.username} onChange={set('username')} placeholder="如 zhangsan" />
+                </div>
+                <div className="field">
+                  <label>姓名</label>
+                  <input className="input" value={form.name} onChange={set('name')} placeholder="如 张三" />
+                </div>
+                <div className="field">
+                  <label>角色</label>
+                  <select className="input" value={form.role} onChange={set('role')}>
+                    <option value="doctor">医生（可接诊开方）</option>
+                    <option value="admin">管理员（只读 · 运维）</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>科室</label>
+                  <select className="input" value={form.dept} onChange={set('dept')}>
+                    {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>职称</label>
+                  <input className="input" value={form.title} onChange={set('title')} placeholder="如 主治医师" />
+                </div>
+                <div className="field">
+                  <label>手机号</label>
+                  <input className="input mono" value={form.phone} onChange={set('phone')} placeholder="选填，用于自助重置" />
+                </div>
+                <div className="field span2">
+                  <label>初始口令（留空自动生成）</label>
+                  <input className="input mono" value={form.password} onChange={set('password')}
+                    placeholder="至少 8 位，含字母与数字" />
+                </div>
+              </div>
+              <p className="tiny muted" style={{ marginTop: 2 }}>登录账号创建后不可修改；口令只在创建成功后显示一次。</p>
+            </>
+          ) : (
+            <>
+              <div className="row2">
+                <div className="field">
+                  <label>姓名</label>
+                  <input className="input" value={editForm.name} onChange={setEdit('name')} />
+                </div>
+                <div className="field">
+                  <label>角色</label>
+                  <select className="input" value={editForm.role} onChange={setEdit('role')}>
+                    <option value="doctor">医生</option>
+                    <option value="admin">管理员</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>科室</label>
+                  <select className="input" value={editForm.dept} onChange={setEdit('dept')}>
+                    {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>职称</label>
+                  <input className="input" value={editForm.title} onChange={setEdit('title')} placeholder="如 主任医师" />
+                </div>
+                <div className="field span2">
+                  <label>手机号（留空表示解绑）</label>
+                  <input className="input mono" value={editForm.phone} onChange={setEdit('phone')} placeholder="11 位手机号" />
+                </div>
+              </div>
+              <p className="tiny muted" style={{ marginTop: 2 }}>
+                登录账号不可修改；改角色或停用需保留至少一个启用的管理员。
+              </p>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
   )
 }
