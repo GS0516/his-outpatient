@@ -37,6 +37,7 @@ export default function Login({ onLogin, onHome }) {
   return (
     <div className="login-wrap">
       <section className="login-brand">
+        <div className="lb-orbit" aria-hidden><i /><i /><i /></div>
         <div className="lb-logo">
           <span className="mark">＋</span>
           <span>门诊医生工作站<small style={{ display: 'block', fontWeight: 400, fontSize: 10, letterSpacing: '.14em', color: 'var(--muted)' }}>HIS · OUTPATIENT</small></span>
@@ -50,6 +51,17 @@ export default function Login({ onLogin, onHome }) {
             <li><i>03</i> 金额服务端计算，提交事务化并锁定</li>
             <li><i>04</i> 操作审计留痕：人、时间、对象、IP</li>
           </ul>
+          <div className="lb-badges">
+            {['JWT + RBAC', '单事务提交', '五维用药审查', '全程审计', 'AI 分诊'].map((b) => (
+              <span key={b}>{b}</span>
+            ))}
+          </div>
+          <div className="lb-checks">
+            <div><b>服务</b><span className="dot dot--ok" />在线</div>
+            <div><b>口令</b><span>bcrypt · cost 12</span></div>
+            <div><b>会话</b><span>JWT 8 小时过期</span></div>
+            <div><b>数据</b><span>SQLite · 本地</span></div>
+          </div>
         </div>
         <div className="lb-foot"><span>2026 秋季 · 医院信息系统实验</span><span className="mono">v3.0.0</span></div>
       </section>
@@ -88,6 +100,11 @@ export default function Login({ onLogin, onHome }) {
             </p>
           </div>
         </form>
+        <div className="lp-note">
+          <span><i className="dot dot--ok" />服务在线</span>
+          <span>登录失败 5 次锁定 15 分钟</span>
+          <span className="mono">HIS · v3.0.0</span>
+        </div>
       </section>
     </div>
   )

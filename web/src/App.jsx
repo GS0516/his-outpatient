@@ -3,6 +3,7 @@ import Home from './pages/Home'
 import Login from './pages/Login'
 import Workstation from './pages/Workstation'
 import { api, getToken, setToken } from './api'
+import { CursorFX, usePageFX } from './fx'
 
 const current = () => (location.hash.replace(/^#\/?/, '') || '')
 
@@ -10,6 +11,8 @@ export default function App() {
   const [user, setUser] = useState(null)
   const [route, setRoute] = useState(current())
   const [booting, setBooting] = useState(!!getToken())
+
+  usePageFX()
 
   useEffect(() => {
     const onHash = () => setRoute(current())
@@ -35,10 +38,19 @@ export default function App() {
     if (route === 'app' && !user && !booting) location.hash = '#/login'
   }, [route, user, booting])
 
-  if (booting) return <div className="boot">正在验证登录状态…</div>
-
-  if (route === 'login') {
-    return (
+  let view
+  if (booting) {
+    view = (
+      <div className="boot">
+        <div className="boot-card">
+          <span className="boot-ring" />
+          <b>正在验证登录状态…</b>
+          <small>JWT 校验 · 角色与科室加载中</small>
+        </div>
+      </div>
+    )
+  } else if (route === 'login') {
+    view = (
       <Login
         onLogin={(data) => {
           setToken(data.token)
@@ -48,17 +60,29 @@ export default function App() {
         onHome={() => { location.hash = '#/' }}
       />
     )
-  }
-
-  if (route === 'app') {
-    if (!user) return <div className="boot">正在跳转登录…</div>
-    return (
+  } else if (route === 'app') {
+    view = user ? (
       <Workstation
         user={user}
         onLogout={() => { setToken(''); setUser(null); location.hash = '#/' }}
       />
+    ) : (
+      <div className="boot">
+        <div className="boot-card">
+          <span className="boot-ring" />
+          <b>正在跳转登录…</b>
+          <small>未检测到有效会话</small>
+        </div>
+      </div>
     )
+  } else {
+    view = <Home user={user} onStart={() => { location.hash = user ? '#/app' : '#/login' }} />
   }
 
-  return <Home user={user} onStart={() => { location.hash = user ? '#/app' : '#/login' }} />
+  return (
+    <>
+      <CursorFX />
+      {view}
+    </>
+  )
 }

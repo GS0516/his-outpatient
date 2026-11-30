@@ -1,0 +1,141 @@
+/* ==========================================================================
+   FX 图层：光标 / 指针光环 / 聚光 / 涟漪 / 倾斜 / 磁吸 / 滚动进度
+   只在精细指针（鼠标）设备上启用，触屏与「减少动态效果」自动退化。
+   ========================================================================== */
+
+:root {
+  --fx-teal: #12a594;
+  --fx-blue: #2563eb;
+  --fx-ink: #12243a;
+  --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2312a594'/%3E%3Cstop offset='1' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4.5 3.1 L24.2 14.1 L14.4 15.9 L10.6 25.3 Z' fill='url(%23g)' stroke='%23ffffff' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M11 3.6c1.3 0 2.2 1 2.2 2.2v8.3l1.2-.55c.8-.36 1.7-.2 2.3.45l.3.35 1.05-.3c.9-.25 1.8.15 2.1.95l.2.5.95-.1c1.05.05 1.85.9 1.85 1.95v3.4c0 3.45-2.5 6.2-6 6.2h-2.45c-1.7 0-3.2-.75-4.25-2.05l-3.6-4.5c-.65-.8-.5-1.95.3-2.6.75-.6 1.8-.55 2.5.1L11 20.4V5.8c0-1.2 1-2.2 2.2-2.2z' fill='%232563eb' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'%3E%3Cpath d='M9 3h6M12 3v22M9 25h6' fill='none' stroke='%230f9d92' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------- 光标 */
+@media (pointer: fine) {
+  html, body { cursor: var(--cursor-arrow) 4 3, auto; }
+  a, button, summary, label,
+  .btn, .nav-item, .tab, .q-item, .demo-item, .hp-links button, .hp-feat,
+  .hp-step, .kpi, .tag, .pick-item, .fx-hoverable,
+  [role="button"], [onclick] { cursor: var(--cursor-pointer) 11 4, pointer; }
+  input, textarea, select, .input, .textarea { cursor: var(--cursor-text) 12 14, text; }
+  .btn:disabled, [disabled] { cursor: not-allowed; }
+
+  /* 指针光环：跟随鼠标的柔光 + 圆环 + 点 */
+  .fx-cursor { position: fixed; inset: 0; pointer-events: none; z-index: 9998; }
+  .fx-cursor__ring,
+  .fx-cursor__dot,
+  .fx-cursor__glow { position: fixed; top: 0; left: 0; will-change: transform; pointer-events: none; }
+  .fx-cursor__ring {
+    width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    border: 1.5px solid rgba(18, 165, 148, .55);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .5) inset, 0 6px 18px -8px rgba(18, 165, 148, .55);
+    transition: width .18s ease, height .18s ease, margin .18s ease,
+                border-color .18s ease, background-color .18s ease, opacity .2s ease;
+    transform: translate3d(-100px, -100px, 0);
+  }
+  .fx-cursor__dot {
+    width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--fx-teal), var(--fx-blue));
+    transform: translate3d(-100px, -100px, 0);
+  }
+  .fx-cursor__glow {
+    width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(18, 165, 148, .13), rgba(37, 99, 235, .06) 45%, transparent 68%);
+    transform: translate3d(-300px, -300px, 0);
+    transition: opacity .3s ease;
+  }
+  /* 悬停到可交互元素：光环放大 + 变色 */
+  .fx-cursor.is-hover .fx-cursor__ring {
+    width: 52px; height: 52px; margin: -26px 0 0 -26px;
+    border-color: rgba(37, 99, 235, .85);
+    background: rgba(37, 99, 235, .07);
+  }
+  .fx-cursor.is-hover .fx-cursor__dot { transform-origin: center; }
+  /* 按下：收缩脉冲 */
+  .fx-cursor.is-down .fx-cursor__ring {
+    width: 24px; height: 24px; margin: -12px 0 0 -12px;
+    border-color: rgba(18, 165, 148, .95);
+  }
+  .fx-cursor.is-text .fx-cursor__ring { width: 3px; height: 26px; border-radius: 2px; margin: -13px 0 0 -1.5px; }
+}
+
+/* ---------------------------------------------------------------- 涟漪 */
+.fx-ripple {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 70%);
+  transform: scale(0); opacity: .9; animation: fxRipple .62s ease-out forwards;
+}
+.btn:not(.btn-ghost) .fx-ripple { background: radial-gradient(circle, rgba(255, 255, 255, .9), rgba(255, 255, 255, 0) 70%); }
+.btn-ghost .fx-ripple, .btn-danger .fx-ripple { background: radial-gradient(circle, rgba(37, 99, 235, .22), rgba(37, 99, 235, 0) 70%); }
+@keyframes fxRipple { to { transform: scale(2.6); opacity: 0; } }
+
+/* ---------------------------------------------------------------- 倾斜 */
+.fx-tilt { transform-style: preserve-3d; transition: transform .35s cubic-bezier(.2, .7, .3, 1), box-shadow .35s ease; }
+.fx-tilt.is-tilting { transition: transform .08s linear, box-shadow .2s ease; }
+.fx-tilt__inner { transform: translateZ(18px); }
+
+/* 卡片内跟随鼠标的高光 */
+.fx-sheen { position: relative; overflow: hidden; }
+.fx-sheen::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none; opacity: 0;
+  background: radial-gradient(220px circle at var(--fx-mx, 50%) var(--fx-my, 0%),
+              rgba(18, 165, 148, .16), rgba(37, 99, 235, .08) 42%, transparent 66%);
+  transition: opacity .28s ease;
+}
+.fx-sheen:hover::after { opacity: 1; }
+
+/* ---------------------------------------------------------------- 磁吸 */
+.fx-magnet { transition: transform .18s ease; will-change: transform; }
+
+/* ---------------------------------------------------------------- 光斑 / 网格 / 噪点 */
+.fx-spot {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(600px circle at var(--fx-px, 50%) var(--fx-py, 20%),
+              rgba(18, 165, 148, .09), rgba(37, 99, 235, .05) 38%, transparent 62%);
+  transition: opacity .4s ease;
+}
+.fx-grid {
+  position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image:
+    linear-gradient(rgba(18, 165, 148, .07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, .07) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(circle at 50% 30%, #000 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 30%, #000 0%, transparent 72%);
+}
+.fx-noise {
+  position: absolute; inset: 0; pointer-events: none; opacity: .035; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------------------------------------------------------------- 滚动进度 */
+.fx-progress {
+  position: fixed; top: 0; left: 0; height: 2px; width: 0;
+  background: linear-gradient(90deg, var(--fx-teal), #0b7fd0 55%, var(--fx-blue));
+  box-shadow: 0 0 12px rgba(18, 165, 148, .6);
+  z-index: 9999; transition: width .1s linear;
+}
+
+/* ---------------------------------------------------------------- 出现动画 */
+.fx-rise { opacity: 0; transform: translateY(14px); }
+.fx-rise.in { opacity: 1; transform: none; transition: opacity .5s ease, transform .5s cubic-bezier(.2, .7, .3, 1); }
+
+/* ---------------------------------------------------------------- 装饰性微动 */
+@keyframes fxFloatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes fxSpin { to { transform: rotate(360deg); } }
+@keyframes fxShimmer { 0% { background-position: -160% 0; } 100% { background-position: 260% 0; } }
+@keyframes fxGlowPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(18, 165, 148, .35); } 50% { box-shadow: 0 0 0 7px rgba(18, 165, 148, 0); } }
+
+/* ---------------------------------------------------------------- 降级 */
+@media (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .fx-cursor, .fx-spot, .fx-progress { display: none !important; }
+  .fx-tilt, .fx-tilt.is-tilting { transform: none !important; }
+  html, body, a, button, input, textarea, select { cursor: auto !important; }
+  .fx-ripple { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-aurora i, .hp-card, .hp-tag.danger, .fx-float { animation: none !important; }
+}

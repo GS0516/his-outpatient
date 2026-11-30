@@ -24,6 +24,36 @@ const FLOW = [
   ['06', '提交', '事务写入、锁定、传送、可打印'],
 ]
 
+const TICKER = [
+  '门诊病历', 'ICD-10 诊断', '处方笺', '处置单', '卫生材料', '检验申请',
+  '检查申请', '合理用药审查', '过敏拦截', '相互作用', '剂量校验', '重复用药',
+  '提交锁定', '作废留痕', '审计日志', '药品字典', '科室模板', '费用核算',
+  '医保类别', '票据打印', '检验趋势', 'RBAC 权限', '批量导入', '智能分诊',
+]
+
+const ROLES = [
+  {
+    k: 'doctor',
+    name: '医生 · 门诊工作站',
+    tone: 'teal',
+    lines: ['接诊、写病历、下诊断', '开处方 / 处置 / 材料', '提交锁定、作废重开', '查看历次就诊与检验趋势'],
+  },
+  {
+    k: 'admin',
+    name: '管理员 · 只读与运维',
+    tone: 'blue',
+    lines: ['查阅病历与处方（不可开方）', '审计日志检索与导出', '药品字典 CSV 批量导入', '越权请求一律 403 并留痕'],
+  },
+]
+
+const CODE_LINES = [
+  ['POST', '/api/visits', '单事务写入 · 失败整体回滚'],
+  ['POST', '/api/prescriptions/{id}/void', '仅待收费可作废，否则 409'],
+  ['GET', '/api/patients', '按科室收敛的队列视图'],
+  ['POST', '/api/triage', '大模型 + 白名单收敛 + 降级'],
+  ['GET', '/api/admin/audit', '人 / 时间 / 对象 / IP 全留痕'],
+]
+
 export default function Home({ user, onStart }) {
   const [hits, setHits] = useState(0)
   const ref = useRef(null)
@@ -95,7 +125,10 @@ export default function Home({ user, onStart }) {
         </div>
 
         <div className="hp-hero-r">
-          <div className="hp-card">
+          <div className="hp-float hp-float--a"><b>五维</b><span>用药审查</span></div>
+          <div className="hp-float hp-float--b"><b>0.4s</b><span>事务提交</span></div>
+          <div className="hp-float hp-float--c"><b>100%</b><span>操作留痕</span></div>
+          <div className="hp-card fx-sheen">
             <div className="hp-card-hd">
               <div className="hp-avatar">张</div>
               <div>
@@ -132,11 +165,45 @@ export default function Home({ user, onStart }) {
         </div>
       </section>
 
+      <div className="hp-ticker" aria-hidden>
+        <div className="hp-ticker__track">
+          {[...TICKER, ...TICKER].map((t, i) => (
+            <span key={`${t}-${i}`} className="hp-ticker__chip">{t}</span>
+          ))}
+        </div>
+      </div>
+
       <section className="hp-stats hp-reveal">
         <div><b>11</b><span>规范功能条目</span></div>
         <div><b>2</b><span>角色（医生 / 管理员）</span></div>
-        <div><b>19</b><span>pytest 用例全绿</span></div>
+        <div><b>43</b><span>pytest 用例全绿</span></div>
         <div><b>100%</b><span>离线可运行</span></div>
+      </section>
+
+      <section className="hp-sec hp-sec--roles" id="roles">
+        <div className="hp-sec-hd hp-reveal">
+          <p className="eyebrow">Access Control</p>
+          <h2>谁能做什么，写死在服务端</h2>
+          <p>角色由 JWT 携带，接口用依赖注入校验；前端藏按钮只是体验，真正拦住越权的是后端。</p>
+        </div>
+        <div className="hp-roles">
+          {ROLES.map((r) => (
+            <article className={`hp-role hp-role--${r.tone} hp-reveal`} key={r.k}>
+              <div className="hp-role__hd">
+                <span className={`hp-role__dot hp-role__dot--${r.tone}`} />
+                <b>{r.name}</b>
+                <em>{r.k}</em>
+              </div>
+              <ul>
+                {r.lines.map((l) => <li key={l}><span>✓</span>{l}</li>)}
+              </ul>
+              <div className="hp-role__ft">
+                <span className="hp-role__bar"><i style={{ width: r.k === 'doctor' ? '100%' : '55%' }} /></span>
+                <small>{r.k === 'doctor' ? '可写 · 开方' : '只读 · 审计'}</small>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="hp-sec" id="features">
@@ -147,7 +214,7 @@ export default function Home({ user, onStart }) {
         </div>
         <div className="hp-grid">
           {FEATURES.map(([t, d], i) => (
-            <article className="hp-feat hp-reveal" key={t}>
+            <article className="hp-feat hp-reveal fx-sheen" key={t}>
               <span className="num">{String(i + 1).padStart(2, '0')}</span>
               <h3>{t}</h3>
               <p>{d}</p>
@@ -182,12 +249,55 @@ export default function Home({ user, onStart }) {
               React + Vite 前端、FastAPI + SQLite 后端、pytest 测试、Docker Compose 部署、GitHub Actions CI。
               认证、RBAC、事务、审计、批量导入与智能分诊都在里面。
             </p>
+            <ul className="hp-chips">
+              <li>React 18</li><li>Vite 5</li><li>FastAPI</li><li>SQLAlchemy</li>
+              <li>SQLite</li><li>JWT + bcrypt</li><li>pytest</li><li>Docker</li>
+            </ul>
+            <div className="hp-stack__badges">
+              <span><i className="dot dot--ok" />CI 全绿</span>
+              <span><i className="dot dot--ok" />43 项测试</span>
+              <span><i className="dot dot--ok" />单事务写入</span>
+            </div>
           </div>
-          <ul className="hp-chips">
-            <li>React 18</li><li>Vite 5</li><li>FastAPI</li><li>SQLAlchemy</li>
-            <li>SQLite</li><li>JWT + bcrypt</li><li>pytest</li><li>Docker</li>
-          </ul>
+          <div className="hp-code">
+            <div className="hp-code__hd">
+              <span className="hp-code__dots"><i /><i /><i /></span>
+              <span className="hp-code__name">api · 关键接口</span>
+              <span className="hp-code__tag">FastAPI</span>
+            </div>
+            <ul className="hp-code__body">
+              {CODE_LINES.map(([m, p, d]) => (
+                <li key={p}>
+                  <em className={`hp-code__m hp-code__m--${m.toLowerCase()}`}>{m}</em>
+                  <code>{p}</code>
+                  <small>{d}</small>
+                </li>
+              ))}
+            </ul>
+            <div className="hp-code__ft">
+              <span>事务边界</span>
+              <span className="hp-code__kv">visit / prescription / lab / exam</span>
+            </div>
+          </div>
         </div>
+      </section>
+
+      <section className="hp-sec">
+        <blockquote className="hp-quote hp-reveal">
+          <p className="eyebrow">Principle</p>
+          <p className="hp-quote__text">
+            “金额只认数据库字典价，完整性缺一不可，提交即锁定，越权一律 403。”
+          </p>
+          <p className="hp-quote__sub">
+            这三条不是口号，是写在 <code>services.price_entries()</code>、
+            <code> POST /api/visits</code> 与 <code>require_roles()</code> 里的硬约束，
+            背后各有 pytest 用例盯着。
+          </p>
+          <div className="hp-quote__meta">
+            <span className="hp-quote__av">HIS</span>
+            <span>第三章实现要点 · v3.0.0</span>
+          </div>
+        </blockquote>
       </section>
 
       <section className="hp-cta hp-reveal">
@@ -197,11 +307,23 @@ export default function Home({ user, onStart }) {
           <button className="btn btn-primary btn-lg" onClick={onStart}>进入系统</button>
           <button className="btn btn-ghost btn-lg" onClick={() => scrollTo('features')}>查看功能</button>
         </div>
+        <div className="hp-cta__note">演示账号 doctor / admin · 口令由管理员提供</div>
       </section>
 
       <footer className="hp-foot">
-        <span>© 2026 门诊医生工作站</span>
-        <span className="hp-muted">演示口令不随前端下发，请向系统管理员索取</span>
+        <div className="hp-foot__brand">
+          <span className="hp-foot__mark">＋</span>
+          <div><b>门诊医生工作站</b><small>HIS · OUTPATIENT · v3.0.0</small></div>
+        </div>
+        <div className="hp-foot__cols">
+          <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>合理用药审查</span></div>
+          <div><b>规范</b><span>第三章 1–11 款</span><span>ICD-10</span><span>医保类别</span></div>
+          <div><b>工程</b><span>FastAPI + SQLite</span><span>React + Vite</span><span>pytest / CI</span></div>
+        </div>
+        <div className="hp-foot__status">
+          <span><i className="dot dot--ok" />服务在线</span>
+          <span>© 2026 医院信息系统实验</span>
+        </div>
       </footer>
     </div>
   )

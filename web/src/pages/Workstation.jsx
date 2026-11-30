@@ -13,6 +13,15 @@ const emptyDraft = (p) => ({
   note: '', diags: [], items: [], treatments: [], materials: [], labs: [], exams: [],
 })
 
+/* KPI 卡片右下角的装饰性走势线（不表示真实数据） */
+const SPARKS = [
+  'M2 15 L9 11 L16 13 L23 7 L30 9 L37 4 L44 6 L52 2',
+  'M2 13 L9 14 L16 10 L23 11 L30 7 L37 8 L44 5 L52 3',
+  'M2 14 L9 9 L16 12 L23 8 L30 11 L37 6 L44 8 L52 4',
+  'M2 16 L9 12 L16 14 L23 9 L30 12 L37 7 L44 9 L52 5',
+  'M2 12 L9 14 L16 9 L23 12 L30 6 L37 9 L44 4 L52 7',
+]
+
 export default function Workstation({ user, onLogout }) {
   const isDoctor = user.role === 'doctor'
   const [dicts, setDicts] = useState(null)
@@ -28,6 +37,7 @@ export default function Workstation({ user, onLogout }) {
   const [modal, setModal] = useState(null)
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
+  const [kpi, setKpi] = useState(null)
   const [clock, setClock] = useState(() => new Date())
   const searchRef = useRef('')
 
@@ -55,6 +65,7 @@ export default function Workstation({ user, onLogout }) {
         setSel((cur) => rows.find((p) => p.id === cur?.id) || rows[0] || null)
       })
       .catch((e) => notify(e.message, 'danger'))
+    api.dashboard().then(setKpi).catch(() => {})
   }
 
   useEffect(() => {
@@ -261,6 +272,24 @@ export default function Workstation({ user, onLogout }) {
             </div>
           </div>
 
+          <div className="kpis">
+            {[
+              ['待诊', kpi?.waiting, '人', '#0f9d92'],
+              ['已完成', kpi?.done, '人', '#2563eb'],
+              ['今日就诊', kpi?.visitsToday, '次', '#7c3aed'],
+              ['待收费处方', kpi?.rxPending, '张', '#c2740a'],
+              ['待检验/检查', (kpi ? (kpi.labsPending || 0) + (kpi.examsPending || 0) : null), '项', '#0e7490'],
+            ].map(([label, value, unit, color], i) => (
+              <div className="kpi" key={label}>
+                <div className="l">{label}</div>
+                <div className="v" style={{ color }}>{value ?? '—'}<small>{unit}</small></div>
+                <svg className="kpi__spark" width="54" height="18" viewBox="0 0 54 18" aria-hidden>
+                  <path d={SPARKS[i]} />
+                </svg>
+              </div>
+            ))}
+          </div>
+
           {!isDoctor && (
             <div className="alert alert-info">当前账号为管理员，仅可查阅门诊病历与处方，<b>不能开方</b>（提交将返回 403）。</div>
           )}
@@ -280,7 +309,15 @@ export default function Workstation({ user, onLogout }) {
                 ))}
               </div>
               <div className="queue">
-                {patients.length === 0 && <div className="empty">该队列暂无患者</div>}
+                {patients.length === 0 && (
+                  <div className="empty tall">
+                    <b>该队列暂无患者</b>
+                    <ul>
+                      <li>切换到「已完成」查看本次门诊记录</li>
+                      <li>或点右上角「刷新队列」获取最新分诊</li>
+                    </ul>
+                  </div>
+                )}
                 {patients.map((p) => (
                   <button key={p.id} className={'q-item' + (sel?.id === p.id ? ' on' : '')} onClick={() => setSel(p)}>
                     <span className="av">{p.name.slice(0, 1)}</span>
@@ -296,7 +333,18 @@ export default function Workstation({ user, onLogout }) {
 
             {/* 工作区 */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {!sel && <div className="card"><div className="empty">请从左侧选择患者</div></div>}
+              {!sel && (
+                <div className="card">
+                  <div className="empty tall">
+                    <b>请从左侧队列选择患者</b>
+                    <ul>
+                      <li>选中后自动带出基本信息、过敏史与生命体征</li>
+                      <li>病历、诊断、处方在同一张工作表里完成</li>
+                      <li>提交前会做五维用药审查与金额核算</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
 
               {sel && (
                 <>
