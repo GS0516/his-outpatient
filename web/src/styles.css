@@ -354,13 +354,6 @@ body {
 
 /* ---------------- 登录页 ---------------- */
 .login-brand { overflow: hidden; }
-.lb-orbit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-.lb-orbit i {
-  position: absolute; border-radius: 50%; border: 1px solid rgba(18, 165, 148, .18);
-  left: 50%; top: 42%; transform: translate(-50%, -50%);
-}
-.lb-orbit i:nth-child(1) { width: 420px; height: 420px; animation: fxSpin 34s linear infinite; border-style: dashed; }
-.lb-orbit i:nth-child(2) { width: 620px; height: 620px; animation: fxSpin 52s linear infinite reverse; border-color: rgba(37, 99, 235, .14); }
 
 .login-panel { position: relative; background: transparent; }
 /* 右侧不再另铺点阵，只留一层柔光，和左半边融成一片 */
@@ -479,8 +472,7 @@ body {
 
 @media (max-width: 1100px) {
   .view::before { left: 68px; }
-  .lb-orbit { display: none; }
-}
+  }
 @media (max-width: 760px) {
   .lp-note { position: static; margin-top: 16px; }
 }
@@ -603,4 +595,87 @@ body {
 @media (max-width: 900px) {
   .login-panel { padding: 18px 16px 32px; }
   .login-card { padding: 24px 20px; }
+}
+
+/* ==========================================================================
+   登录页背景环境光：色雾 + 多层同心环 + 沿环亮点 + 斜向光束 + 大网格
+   ========================================================================== */
+.lb-orbit { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+
+/* 三团缓慢漂移的色雾 */
+.lb-blob {
+  position: absolute; border-radius: 50%; filter: blur(64px); opacity: .55;
+  mix-blend-mode: multiply;
+}
+.lb-blob--a {
+  width: 520px; height: 520px; left: -8%; top: -12%;
+  background: radial-gradient(circle at 40% 40%, rgba(18, 165, 148, .42), transparent 68%);
+  animation: lbDrift 26s ease-in-out infinite;
+}
+.lb-blob--b {
+  width: 560px; height: 560px; right: -12%; top: 4%;
+  background: radial-gradient(circle at 60% 40%, rgba(37, 99, 235, .30), transparent 68%);
+  animation: lbDrift 34s ease-in-out infinite reverse; animation-delay: -8s;
+}
+.lb-blob--c {
+  width: 460px; height: 460px; left: 16%; bottom: -18%;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 156, 247, .34), transparent 70%);
+  animation: lbDrift 40s ease-in-out infinite; animation-delay: -16s;
+}
+@keyframes lbDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(18px, -22px, 0) scale(1.08); }
+}
+
+/* 三层同心环，速度与方向各不相同 */
+.lb-ring { position: absolute; left: 50%; top: 44%; border-radius: 50%; transform: translate(-50%, -50%); }
+.lb-ring--1 { width: 340px; height: 340px; border: 1px dashed rgba(18, 165, 148, .30); animation: lbSpin 42s linear infinite; }
+.lb-ring--2 { width: 520px; height: 520px; border: 1px solid rgba(37, 99, 235, .16); animation: lbSpin 68s linear infinite reverse; }
+.lb-ring--3 { width: 720px; height: 720px; border: 1px solid rgba(124, 156, 247, .10); animation: lbSpin 104s linear infinite; }
+@keyframes lbSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* 沿环运行的亮点：挂在环上，随环一起转 */
+.lb-ring__dot {
+  position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px;
+  border-radius: 50%; background: #12a594;
+  box-shadow: 0 0 0 5px rgba(18, 165, 148, .16), 0 0 14px rgba(18, 165, 148, .8);
+}
+.lb-ring--2 .lb-ring__dot {
+  background: #2563eb;
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, .14), 0 0 14px rgba(37, 99, 235, .75);
+}
+
+/* 斜向光束，给画面一点光源方向 */
+.lb-beam {
+  position: absolute; left: 50%; top: 40%; width: 1200px; height: 220px;
+  transform: translate(-50%, -50%) rotate(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55) 45%,
+              rgba(18, 165, 148, .14) 56%, transparent);
+  filter: blur(22px); opacity: .45;
+  animation: lbBeam 18s ease-in-out infinite;
+}
+@keyframes lbBeam {
+  0%, 100% { opacity: .32; transform: translate(-50%, -50%) rotate(-18deg) scaleX(1); }
+  50% { opacity: .58; transform: translate(-50%, -50%) rotate(-18deg) scaleX(1.12); }
+}
+
+/* 大网格，拉开纵深 */
+.lb-orbit::after {
+  content: ""; position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(37, 99, 235, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, .05) 1px, transparent 1px);
+  background-size: 96px 96px;
+  mask-image: radial-gradient(circle at 40% 38%, #000, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 40% 38%, #000, transparent 72%);
+}
+
+@media (max-width: 1100px) {
+  .lb-orbit { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb-blob, .lb-ring, .lb-beam { animation: none !important; }
 }

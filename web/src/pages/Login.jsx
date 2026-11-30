@@ -44,7 +44,15 @@ export default function Login({ onLogin, onHome }) {
   return (
     <div className="login-wrap">
       <section className="login-brand">
-        <div className="lb-orbit" aria-hidden><i /><i /></div>
+        <div className="lb-orbit" aria-hidden>
+          <span className="lb-blob lb-blob--a" />
+          <span className="lb-blob lb-blob--b" />
+          <span className="lb-blob lb-blob--c" />
+          <span className="lb-ring lb-ring--1"><i className="lb-ring__dot" /></span>
+          <span className="lb-ring lb-ring--2"><i className="lb-ring__dot" /></span>
+          <span className="lb-ring lb-ring--3" />
+          <span className="lb-beam" />
+        </div>
 
         <header className="lb-logo">
           <span className="mark">＋</span>
