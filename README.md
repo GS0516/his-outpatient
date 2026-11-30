@@ -37,12 +37,25 @@ docker compose up -d --build  # → http://localhost:8080
 
 ### 账号
 
-| 角色 | 账号 | 口令 | 能做什么 |
-|---|---|---|---|
-| 医生 | `doctor` | `Doctor@123` | 接诊、写病历、下诊断、开方、开申请单、作废 |
-| 管理员 | `admin` | `Admin@123` | 只读查阅；审计日志、药品导入；开方返回 403 |
+| 角色 | 账号 | 口令 | 手机号（演示） | 能做什么 |
+|---|---|---|---|---|
+| 医生 | `doctor` | `Doctor@123` | `138****0001` | 接诊、写病历、下诊断、开方、开申请单、作废 |
+| 管理员 | `admin` | `Admin@123` | `138****0002` | 只读查阅；审计日志、药品导入、账号发放；开方返回 403 |
 
 口令用 **bcrypt**（cost 12）哈希存储；登录签发 JWT（含角色、8 小时过期）；未授权统一 403/401。
+账号由管理员在「账号发放」中创建，口令不落库、不写日志，初始口令只显示一次。
+
+### 账号与口令
+
+| 场景 | 入口 | 说明 |
+|---|---|---|
+| 建号 / 编辑 / 停用 | 工作台 → 账号发放（管理员） | 可改姓名、角色、科室、职称、手机号；不能停用自己，始终保留一个启用的管理员 |
+| 管理员重置他人口令 | 账号发放 → 重置口令 | 直接生效，新口令只显示一次 |
+| 用户自助找回 | 登录页 → 忘记口令 / 修改口令 | **只认绑定手机收到的验证码**，验证后设置新口令 |
+
+口令强度：≥8 位且同时含字母与数字；新口令不得与旧口令相同。
+验证码：6 位、5 分钟有效、最多校验 5 次、用后即废；发码限 5 次/10 分钟、重置限 10 次/10 分钟。
+未配置短信网关时进入**演示模式**：验证码用浏览器原生弹窗提示并自动填入，`SMS_DEMO_ECHO_UNTIL` 到点自动关闭该行为。
 
 ---
 
@@ -116,12 +129,15 @@ docker compose up -d --build  # → http://localhost:8080
 ## 四、测试
 
 ```bash
-cd server && pytest -q          # 19 passed
+cd server && pytest -q          # 63 passed
 ```
 
-覆盖：登录/令牌篡改（401）、管理员开方（403）、服务端划价（忽略前端价格）、五维审查、
-缺主诉/诊断/明细（400）、提交事务（金额 116.50、处方待收费、检验检查生成、患者状态、审计）、
-作废（200 / 重复 409）、模板 CRUD、历史与趋势、CSV 导入（成功 2 / 失败 1 / 重复 1）、分诊降级、审计权限。
+覆盖：登录/令牌篡改（401）、登录限速锁定（429）、管理员开方（403）、科室级越权（404）、
+服务端划价（忽略前端价格）、数量越界（422）、五维审查、缺主诉/诊断/明细（400）、
+提交事务（金额 116.50、处方待收费、检验检查生成、患者状态、审计）、作废（200 / 重复 409）、
+模板 CRUD、历史与趋势、CSV 导入（成功 2 / 失败 1 / 重复 1）、导入大小上限（413）、
+分诊白名单收敛与降级、AI 助手上下文与限流、审计权限、账号发放/编辑/停用/重置、
+自助找回（验证码一次性、防枚举、弱口令拦截）。
 
 前端构建校验：`cd web && pnpm build`（tsc 无，纯 vite build）。
 
@@ -141,9 +157,10 @@ cd server && pytest -q          # 19 passed
 │  │  ├─ security.py       bcrypt、JWT、RBAC 依赖、审计写入
 │  │  ├─ services.py       服务端划价 + 五维审查
 │  │  ├─ catalog.py        ICD-10、检验项目、相互作用、分诊规则
+│  │  ├─ sms.py            短信验证码（可插拔网关 + 演示回显）
 │  │  ├─ seed.py           种子数据
 │  │  └─ routers/          auth · clinic · admin · ai
-│  ├─ tests/               pytest（19 项）
+│  ├─ tests/               pytest（63 项）
 │  ├─ requirements.txt · Dockerfile · pytest.ini
 ├─ web/                    React + Vite 前端
 │  ├─ src/
@@ -168,9 +185,26 @@ cd server && pytest -q          # 19 passed
 - **单镜像**：根目录 `Dockerfile` 先构建前端再把 `dist` 交给 FastAPI 托管，同域访问无 CORS，适合 Render 一键部署。
 - **镜像**：`server/Dockerfile`（python:3.12-slim + uvicorn + healthcheck）、`web/Dockerfile`（node 构建 → nginx）。
 - **编排**：`docker-compose.yml`，`web:8080 → api:8000`，SQLite 数据卷 `his_data`；`--profile postgres` 启用 PostgreSQL 16。
-- **环境变量**：`JWT_SECRET`、`DATABASE_URL`、`ALLOW_ORIGINS`、`AI_BASE_URL/AI_KEY/AI_MODEL`，模板见 `.env.example`，`.env` 已 gitignore。
+- **环境变量**：`JWT_SECRET`、`DATABASE_URL`、`ALLOW_ORIGINS`、`AI_BASE_URL/AI_KEY/AI_MODEL`、`SMS_WEBHOOK/SMS_KEY`，模板见 `.env.example`，`.env` 已 gitignore。
 - **CI**（`.github/workflows/ci.yml`）：后端 pytest → 前端 pnpm 构建 → 明文密钥扫描 → 构建两个镜像。
 - **上线建议**：`api` 部署 Render/Fly（或任意 VPS 的 compose），`web` 部署 Vercel/Netlify 或同机 nginx；`ALLOW_ORIGINS` 改成真实域名，`JWT_SECRET` 用 32 字节随机值。
+
+### 接入真实短信网关
+
+系统只认一个 HTTP 回调。配置 `SMS_WEBHOOK` 后，每次"获取验证码"都会 POST 一次：
+
+```http
+POST {SMS_WEBHOOK}
+Authorization: Bearer {SMS_KEY}        ← 仅当配置了 SMS_KEY
+Content-Type: application/json
+
+{"phone": "13800000001", "code": "482913"}
+```
+
+返回 `2xx` 视为发送成功；非 2xx 或超时 8 秒视为失败，验证码作废并返回 502。
+阿里云／腾讯云短信都需要签名鉴权，不能直接当 webhook，需要一个几十行的中转服务调用其 SDK；
+只想要「能推到手机」的演示，可用 Bark / Server酱 / 企业微信机器人，同样是一个 POST。
+配置 `SMS_WEBHOOK` 后 `DEMO_MODE` 自动为 False，浏览器弹窗回显随之失效，验证码只走短信。
 
 ---
 
@@ -185,7 +219,7 @@ cd server && pytest -q          # 19 passed
 | 审计（第 10 课） | `security.audit()` 记录人/角色/动作/对象/详情/IP/时间 |
 | ICD-10 与药品五要素（第 10 课） | 诊断字典；药品含通用名/商品名/规格/剂型/医保类别 |
 | CSV 批量导入（第 10 课） | `POST /api/admin/drugs/import`：逐行校验、错行不影响、去重、错误明细 |
-| 测试（第 8 课） | pytest 19 项，覆盖钱、库存外的关键路径（提交/作废/权限/导入） |
+| 测试（第 8 课） | pytest 63 项，覆盖提交/作废/权限/导入/账号/自助找回等关键路径 |
 | 部署与 CI（第 9 课） | Dockerfile ×2、compose、healthcheck、GitHub Actions、`.env.example` |
 | AI 增强与伦理（第 11 课） | `POST /api/triage`：固定 JSON、10s 超时、规则降级、界面免责声明 |
 | 验收（第 12 课） | `docs/验收演示脚本.md` |
