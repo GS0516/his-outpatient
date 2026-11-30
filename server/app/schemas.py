@@ -72,15 +72,31 @@ class UserIn(ApiModel):
     role: str = Field(default="doctor", pattern=r"^(doctor|admin)$")
     dept: str = Field(default="内科", max_length=32)
     title: str = Field(default="", max_length=32)
+    phone: str = Field(default="", max_length=20)
     password: str = Field(default="", max_length=128)
 
 
 class UserPatchIn(ApiModel):
     name: str | None = Field(default=None, min_length=1, max_length=32)
+    role: str | None = Field(default=None, pattern=r"^(doctor|admin)$")
     dept: str | None = Field(default=None, max_length=32)
     title: str | None = Field(default=None, max_length=32)
+    phone: str | None = Field(default=None, max_length=20)
     active: bool | None = None
 
 
 class PasswordResetIn(ApiModel):
+    """管理员重置口令：直接给新口令（留空则生成）。"""
     password: str = Field(default="", max_length=128)
+
+
+class ResetCodeIn(ApiModel):
+    username: str = Field(min_length=1, max_length=64)
+
+
+class SelfResetIn(ApiModel):
+    """登录页自助重置：旧口令 或 手机验证码，二者其一。"""
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+    old_password: str = Field(default="", max_length=128)
+    sms_code: str = Field(default="", max_length=8)

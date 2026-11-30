@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .config import DOCS_ENABLED, IS_PROD
-from .db import Base, SessionLocal, engine
+from .db import Base, SessionLocal, engine, migrate
 from .routers import admin, ai, auth, clinic
 from .seed import seed, weak_accounts
 
@@ -27,6 +27,7 @@ log = logging.getLogger("his")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    migrate()                                  # 轻量迁移：补齐新增列（如 users.phone）
     with SessionLocal() as db:
         seed(db)
         weak = weak_accounts(db)

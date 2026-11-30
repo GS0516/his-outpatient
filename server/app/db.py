@@ -1,8 +1,9 @@
 """数据库连接与会话（SQLite，可通过 DATABASE_URL 切换到 PostgreSQL）。"""
+import logging
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -15,9 +16,34 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 engine = create_engine(DATABASE_URL, connect_args=connect_args, future=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
 
+log = logging.getLogger("his.db")
+
 
 class Base(DeclarativeBase):
     pass
+
+
+# 轻量迁移：只做 add column，避免为了加字段重建库。
+# 新增列时在这里登记，启动时自动补齐；表不存在时（首次建库）直接跳过。
+COLUMN_MIGRATIONS: dict[str, dict[str, str]] = {
+    "users": {"phone": "VARCHAR(20) DEFAULT ''"},
+}
+
+
+def migrate() -> None:
+    insp = inspect(engine)
+    tables = set(insp.get_table_names())
+    for table, columns in COLUMN_MIGRATIONS.items():
+        if table not in tables:
+            continue
+        existing = {c["name"] for c in insp.get_columns(table)}
+        missing = {name: ddl for name, ddl in columns.items() if name not in existing}
+        if not missing:
+            continue
+        with engine.begin() as conn:
+            for name, ddl in missing.items():
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                log.warning("迁移：%s 表补充字段 %s", table, name)
 
 
 def get_db():

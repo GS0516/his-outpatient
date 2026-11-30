@@ -19,6 +19,7 @@ class User(Base):
     role = Column(String(16), nullable=False)          # doctor / admin
     dept = Column(String(64), default="")
     title = Column(String(64), default="")
+    phone = Column(String(20), default="")             # 绑定手机号，用于口令重置验证
     password_hash = Column(String(255), nullable=False)
     active = Column(Boolean, default=True)
 

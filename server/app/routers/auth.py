@@ -1,13 +1,14 @@
-"""认证路由：登录（含失败限速与临时锁定）、当前用户。"""
+"""认证路由：登录（含失败限速与临时锁定）、当前用户、登录页自助重置口令。"""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import ratelimit
+from .. import ratelimit, sms
 from ..db import get_db
 from ..models import User
-from ..schemas import LoginIn
-from ..security import audit, create_token, get_current_user, verify_password
+from ..schemas import LoginIn, ResetCodeIn, SelfResetIn
+from ..security import (audit, create_token, get_current_user, hash_password,
+                        password_problem, verify_password)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -68,3 +69,77 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
     return user_dict(user)
+
+
+# ---------------------------------------------------------------- 自助找回口令
+# 放在登录页：用户本人凭「旧口令」或「绑定手机验证码」重置，管理员不需要经手。
+GENERIC_SENT = "如果该账号存在且已绑定手机号，验证码将发送至该号码，请注意查收。"
+
+
+def find_active_user(db: Session, username: str) -> User | None:
+    return (db.query(User)
+            .filter(func.lower(User.username) == (username or "").strip().lower(),
+                    User.active.is_(True))
+            .first())
+
+
+@router.post("/reset/code")
+def reset_code(payload: ResetCodeIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    if not ratelimit.hit(f"resetcode:{ip}", 5, 600):
+        raise HTTPException(status_code=429, detail="验证码请求过于频繁，请稍后再试")
+
+    target = find_active_user(db, payload.username)
+    resp = {"sent": True, "message": GENERIC_SENT, "ttl": sms.TTL}
+    if not target or not target.phone:      # 不区分"没这个账号"和"没绑手机"，避免枚举
+        return resp
+
+    code = sms.issue(f"user:{target.id}")
+    try:
+        delivered = sms.send(target.phone, code)
+    except Exception:
+        sms.clear(f"user:{target.id}")
+        raise HTTPException(status_code=502, detail="短信服务暂不可用，请改用旧口令方式")
+
+    audit(db, None, "申请重置验证码", "auth", target.username, sms.mask_phone(target.phone), request)
+    db.commit()
+    resp["hint"] = sms.mask_phone(target.phone)
+    if not delivered and sms.DEMO_MODE and sms.DEMO_ECHO:
+        # 仅当显式开启 SMS_DEMO_ECHO 时回显，默认关闭，公网实例不会因此被接管
+        resp["demoCode"] = code
+    return resp
+
+
+@router.post("/reset")
+def reset_password(payload: SelfResetIn, request: Request, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    if not ratelimit.hit(f"reset:{ip}", 10, 600):
+        raise HTTPException(status_code=429, detail="重置尝试过于频繁，请稍后再试")
+
+    target = find_active_user(db, payload.username)
+    invalid = HTTPException(status_code=400, detail="账号不存在、已停用，或验证信息不正确")
+    if not target:
+        raise invalid
+
+    if payload.old_password:
+        if not verify_password(payload.old_password, target.password_hash):
+            raise invalid
+        method = "旧口令"
+    elif payload.sms_code:
+        if not sms.verify(f"user:{target.id}", payload.sms_code):
+            raise invalid
+        method = "手机验证码"
+    else:
+        raise HTTPException(status_code=400, detail="请选择验证方式：输入旧口令，或获取手机验证码")
+
+    problem = password_problem(payload.password)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    if verify_password(payload.password, target.password_hash):
+        raise HTTPException(status_code=400, detail="新口令不能与旧口令相同")
+
+    target.password_hash = hash_password(payload.password)
+    ratelimit.reset(ratelimit.make_key(target.username, ip))
+    audit(db, target, "自助重置口令", "auth", target.username, f"验证方式 {method}", request)
+    db.commit()
+    return {"ok": True, "username": target.username, "verifiedBy": method}

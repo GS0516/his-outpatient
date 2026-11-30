@@ -1047,7 +1047,8 @@ function AssistantModal({ onClose, notify, sel }) {
 const USER_DEPTS = ['内科', '心血管内科', '神经内科', '消化内科', '呼吸内科', '外科', '骨科',
   '儿科', '妇产科', '皮肤科', '眼科', '耳鼻喉科', '信息科']
 const ROLE_LABEL = { doctor: '医生', admin: '管理员' }
-const EMPTY_USER = { username: '', name: '', role: 'doctor', dept: '内科', title: '', password: '' }
+const EMPTY_USER = { username: '', name: '', role: 'doctor', dept: '内科', title: '', phone: '', password: '' }
+const EMPTY_EDIT = { name: '', role: 'doctor', dept: '内科', title: '', phone: '' }
 
 function UsersModal({ onClose, notify, me }) {
   const [rows, setRows] = useState(null)
@@ -1055,22 +1056,48 @@ function UsersModal({ onClose, notify, me }) {
   const [issued, setIssued] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_USER)
+  const [editing, setEditing] = useState(null)
+  const [editForm, setEditForm] = useState(EMPTY_EDIT)
 
   const load = () => api.users().then(setRows).catch((e) => notify(e.message, 'danger'))
   useEffect(() => { load() }, [])
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const setEdit = (k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.value }))
 
   async function create() {
     if (!form.username.trim() || !form.name.trim()) return notify('账号与姓名不能为空', 'warn')
     setBusy(true)
     try {
       const res = await api.createUser(form)
-      setIssued({ title: `账号已创建：${res.user.username}`, ...res.user, password: res.password })
+      setIssued({ title: `账号已创建：${res.user.username}`, username: res.user.username, password: res.password })
       setForm(EMPTY_USER)
       setShowForm(false)
       load()
       notify('账号已创建，初始口令只显示一次')
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startEdit(row) {
+    setEditing(row)
+    setEditForm({ name: row.name, role: row.role, dept: row.dept || '内科',
+      title: row.title || '', phone: row.phone || '' })
+    setShowForm(false)
+    setIssued(null)
+  }
+
+  async function saveEdit() {
+    if (!editForm.name.trim()) return notify('姓名不能为空', 'warn')
+    setBusy(true)
+    try {
+      await api.updateUser(editing.id, editForm)
+      setEditing(null)
+      load()
+      notify('账号信息已更新')
     } catch (e) {
       notify(e.message, 'danger')
     } finally {
@@ -1100,15 +1127,17 @@ function UsersModal({ onClose, notify, me }) {
   }
 
   return (
-    <Modal title="账号发放与权限" width={780} onClose={onClose}
+    <Modal title="账号发放与权限" width={820} onClose={onClose}
       footer={<>
         <button className="btn" onClick={onClose}>关闭</button>
-        <button className="btn btn-primary" disabled={busy} onClick={() => setShowForm((v) => !v)}>
+        <button className="btn btn-primary" disabled={busy}
+          onClick={() => { setShowForm((v) => !v); setEditing(null) }}>
           {showForm ? '收起表单' : '新建账号'}
         </button>
       </>}>
       <div className="alert alert-info">
-        新建账号或重置口令后，初始口令<strong>只显示一次</strong>。请当面或经内部渠道交给本人，并提醒其首次登录后修改。
+        新建账号或重置口令后，初始口令<strong>只显示一次</strong>；账号建好之后可随时用「编辑」修改姓名、科室、职称、手机号与角色。
+        患者若忘记口令，请在登录页使用「忘记口令」自助重置。
       </div>
 
       {issued && (
@@ -1155,6 +1184,10 @@ function UsersModal({ onClose, notify, me }) {
                 <input className="input" value={form.title} onChange={set('title')} placeholder="如 主治医师" />
               </div>
               <div className="field">
+                <label>手机号（用于自助重置口令）</label>
+                <input className="input mono" value={form.phone} onChange={set('phone')} placeholder="选填，11 位手机号" />
+              </div>
+              <div className="field">
                 <label>初始口令（留空自动生成）</label>
                 <input className="input mono" value={form.password} onChange={set('password')} placeholder="至少 8 位，含字母与数字" />
               </div>
@@ -1167,23 +1200,73 @@ function UsersModal({ onClose, notify, me }) {
         </div>
       )}
 
+      {editing && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-hd">
+            <h3>编辑账号 · <span className="mono">{editing.username}</span></h3>
+            <span className="tiny muted">登录账号不可修改</span>
+          </div>
+          <div className="card-bd">
+            <div className="row2">
+              <div className="field">
+                <label>姓名</label>
+                <input className="input" value={editForm.name} onChange={setEdit('name')} />
+              </div>
+              <div className="field">
+                <label>角色</label>
+                <select className="input" value={editForm.role} onChange={setEdit('role')}>
+                  <option value="doctor">医生</option>
+                  <option value="admin">管理员</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>科室</label>
+                <select className="input" value={editForm.dept} onChange={setEdit('dept')}>
+                  {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>职称</label>
+                <input className="input" value={editForm.title} onChange={setEdit('title')} placeholder="如 主任医师" />
+              </div>
+              <div className="field span2">
+                <label>手机号（用于自助重置口令，留空表示解绑）</label>
+                <input className="input mono" value={editForm.phone} onChange={setEdit('phone')} placeholder="11 位手机号" />
+              </div>
+            </div>
+            <div className="flex gap8" style={{ marginTop: 4 }}>
+              <button className="btn btn-primary" disabled={busy} onClick={saveEdit}>{busy ? '保存中…' : '保存修改'}</button>
+              <button className="btn" onClick={() => setEditing(null)}>取消</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="table-wrap">
         <table className="tbl" style={{ width: '100%' }}>
           <thead>
-            <tr><th>账号</th><th>姓名</th><th>角色</th><th>科室</th><th>状态</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+            <tr>
+              <th>账号</th><th>姓名</th><th>角色</th><th>科室</th><th>手机号</th><th>状态</th>
+              <th style={{ textAlign: 'right' }}>操作</th>
+            </tr>
           </thead>
           <tbody>
-            {rows === null && <tr><td colSpan={6} className="muted small">加载中…</td></tr>}
-            {rows && rows.length === 0 && <tr><td colSpan={6} className="muted small">暂无账号</td></tr>}
+            {rows === null && <tr><td colSpan={7} className="muted small">加载中…</td></tr>}
+            {rows && rows.length === 0 && <tr><td colSpan={7} className="muted small">暂无账号</td></tr>}
             {(rows || []).map((r) => (
               <tr key={r.id}>
-                <td className="mono">{r.username}{r.id === me.id && <span className="tag" style={{ marginLeft: 6 }}>当前</span>}</td>
+                <td className="mono">
+                  {r.username}
+                  {r.id === me.id && <span className="tag" style={{ marginLeft: 6 }}>当前</span>}
+                </td>
                 <td>{r.name}</td>
                 <td><span className={'tag ' + (r.role === 'admin' ? 'tag-brand' : 'tag-ok')}>{ROLE_LABEL[r.role] || r.role}</span></td>
                 <td>{r.dept}{r.title ? ' · ' + r.title : ''}</td>
+                <td className="mono tiny">{r.phoneMasked || '未绑定'}</td>
                 <td><span className={'tag ' + (r.active ? 'tag-ok' : 'tag-danger')}>{r.active ? '启用' : '停用'}</span></td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-xs" onClick={() => resetPassword(r)}>重置口令</button>
+                  <button className="btn btn-xs" onClick={() => startEdit(r)}>编辑</button>
+                  <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => resetPassword(r)}>重置口令</button>
                   <button className="btn btn-xs" style={{ marginLeft: 6 }}
                     disabled={r.id === me.id}
                     onClick={() => toggleActive(r)}>{r.active ? '停用' : '启用'}</button>

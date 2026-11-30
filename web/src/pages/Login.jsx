@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, setToken } from '../api'
+import Modal from '../components/Modal'
 
 // 演示口令是否打进产物：
 //   - 本地开发（import.meta.env.DEV）默认开启
@@ -21,11 +22,14 @@ export default function Login({ onLogin, onHome }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showReset, setShowReset] = useState(false)
 
   async function submit(e) {
     e.preventDefault()
     setError('')
+    setNotice('')
     if (!username || !password) { setError('请输入用户名与密码'); return }
     setBusy(true)
     try {
@@ -111,8 +115,17 @@ export default function Login({ onLogin, onHome }) {
             </div>
 
             {error && <div className="alert alert-danger lp-err">{error}</div>}
+            {notice && <div className="alert alert-ok lp-err">{notice}</div>}
 
             <button className="btn btn-primary lp-submit" disabled={busy}>{busy ? '登录中…' : '登 录'}</button>
+
+            <div className="lp-links">
+              <button type="button" className="link" onClick={() => setShowReset(true)}>
+                忘记口令 / 修改口令
+              </button>
+              <span className="dot-sep" />
+              <span className="tiny muted">需旧口令或绑定手机验证码</span>
+            </div>
 
             <div className="demo">
               <div className="demo-title">演示账号{DEMO_FILL ? '（点击一键填入）' : '（点击填入用户名）'}</div>
@@ -140,6 +153,148 @@ export default function Login({ onLogin, onHome }) {
           </div>
         </div>
       </section>
+
+      {showReset && (
+        <ResetModal
+          initialUsername={username}
+          onClose={() => setShowReset(false)}
+          onDone={(r) => {
+            setShowReset(false)
+            setUsername(r.username)
+            setPassword('')
+            setError('')
+            setNotice(`口令已更新（${r.verifiedBy}验证），请用新口令登录`)
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function ResetModal({ onClose, onDone, initialUsername }) {
+  const [username, setUsername] = useState(initialUsername || '')
+  const [mode, setMode] = useState('old')
+  const [oldPw, setOldPw] = useState('')
+  const [code, setCode] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [hint, setHint] = useState('')
+  const [info, setInfo] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [cool, setCool] = useState(0)
+
+  useEffect(() => {
+    if (!cool) return undefined
+    const t = setTimeout(() => setCool((c) => c - 1), 1000)
+    return () => clearTimeout(t)
+  }, [cool])
+
+  async function sendCode() {
+    setErr('')
+    if (!username.trim()) return setErr('请先填写登录账号')
+    setBusy(true)
+    try {
+      const r = await api.resetCode(username.trim())
+      setHint(r.hint || '')
+      setInfo(r.demoCode
+        ? `演示模式：验证码 ${r.demoCode}（未接短信网关时在页面显示）`
+        : (r.message || '验证码已发送'))
+      setCool(60)
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    setErr('')
+    if (!username.trim()) return setErr('请填写登录账号')
+    if (mode === 'old' && !oldPw) return setErr('请输入旧口令')
+    if (mode === 'sms' && !code.trim()) return setErr('请输入短信验证码')
+    if (pw.length < 8) return setErr('新口令至少 8 位')
+    if (pw !== pw2) return setErr('两次输入的新口令不一致')
+    setBusy(true)
+    try {
+      const r = await api.selfReset({
+        username: username.trim(),
+        password: pw,
+        oldPassword: mode === 'old' ? oldPw : '',
+        smsCode: mode === 'sms' ? code.trim() : '',
+      })
+      onDone(r)
+    } catch (e2) {
+      setErr(e2.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="忘记口令 / 修改口令" width={460} onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>取消</button>
+        <button className="btn btn-primary" disabled={busy} onClick={submit}>
+          {busy ? '提交中…' : '确认重置'}
+        </button>
+      </>}>
+      <div className="alert alert-info">
+        为确认是本人操作，需要先通过一次身份验证：填写<strong>旧口令</strong>，或使用
+        <strong>绑定手机号收到的验证码</strong>。管理员不经手您的口令。
+      </div>
+
+      <div className="field">
+        <label>登录账号</label>
+        <input className="input mono" value={username} onChange={(e) => setUsername(e.target.value)}
+          placeholder="如 doctor" autoComplete="username" />
+      </div>
+
+      <div className="flex gap6" style={{ marginBottom: 12 }}>
+        <button type="button" className={'btn btn-xs' + (mode === 'old' ? ' btn-primary' : '')}
+          onClick={() => { setMode('old'); setErr('') }}>用旧口令验证</button>
+        <button type="button" className={'btn btn-xs' + (mode === 'sms' ? ' btn-primary' : '')}
+          onClick={() => { setMode('sms'); setErr('') }}>用手机验证码</button>
+      </div>
+
+      {mode === 'old' ? (
+        <div className="field">
+          <label>旧口令</label>
+          <input className="input" type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)}
+            placeholder="当前正在使用的密码" autoComplete="current-password" />
+        </div>
+      ) : (
+        <div className="field">
+          <label>短信验证码{hint ? `（发送至 ${hint}）` : ''}</label>
+          <div className="flex gap8">
+            <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)}
+              placeholder="6 位数字" maxLength={6} inputMode="numeric" />
+            <button type="button" className="btn" disabled={busy || cool > 0} onClick={sendCode}
+              style={{ whiteSpace: 'nowrap' }}>
+              {cool > 0 ? `${cool}s 后重发` : '获取验证码'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {info && <div className="alert alert-ok" style={{ marginBottom: 10 }}>{info}</div>}
+
+      <div className="field">
+        <label>新口令</label>
+        <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)}
+          placeholder="至少 8 位，需含字母与数字" autoComplete="new-password" />
+      </div>
+      <div className="field">
+        <label>确认新口令</label>
+        <input className="input" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)}
+          placeholder="再输入一次" autoComplete="new-password" />
+      </div>
+
+      {err && <div className="alert alert-danger" style={{ marginBottom: 4 }}>{err}</div>}
+      <p className="tiny muted" style={{ lineHeight: 1.7 }}>
+        重置后旧口令立即失效；同一来源 10 分钟内最多尝试 10 次。
+      </p>
+    </Modal>
   )
 }

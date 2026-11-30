@@ -1,12 +1,14 @@
 """系统管理 API：审计日志查询、药品 CSV 批量导入（服务端逐行校验）。"""
 import csv
 import io
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import sms
 from ..db import get_db
 from ..models import AuditLog, Drug, User
 from ..schemas import PasswordResetIn, UserIn, UserPatchIn
@@ -109,9 +111,25 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
 
 
 # ---------------------------------------------------------------- 账号发放
+PHONE_RE = re.compile(r"^1[3-9]\d{9}$")
+
+
 def user_row(u: User) -> dict:
     return {"id": u.id, "username": u.username, "name": u.name, "role": u.role,
-            "dept": u.dept, "title": u.title, "active": bool(u.active)}
+            "dept": u.dept, "title": u.title, "phone": u.phone or "",
+            "phoneMasked": sms.mask_phone(u.phone), "active": bool(u.active)}
+
+
+def check_phone(phone: str) -> str:
+    phone = (phone or "").strip()
+    if phone and not PHONE_RE.match(phone):
+        raise HTTPException(status_code=400, detail="手机号格式不正确")
+    return phone
+
+
+def active_admins_except(db: Session, uid: str) -> int:
+    return db.query(User).filter(User.role == "admin", User.active.is_(True),
+                                 User.id != uid).count()
 
 
 def next_user_id(db: Session) -> str:
@@ -138,7 +156,7 @@ def create_user(payload: UserIn, request: Request,
 
     new_user = User(
         id=next_user_id(db), username=username, name=payload.name.strip(), role=payload.role,
-        dept=payload.dept.strip(), title=payload.title.strip(),
+        dept=payload.dept.strip(), title=payload.title.strip(), phone=check_phone(payload.phone),
         password_hash=hash_password(raw_password), active=True,
     )
     db.add(new_user)
@@ -158,20 +176,26 @@ def update_user(uid: str, payload: UserPatchIn, request: Request,
         raise HTTPException(status_code=404, detail="账号不存在")
 
     changes = payload.model_dump(exclude_none=True)
+    if "phone" in changes:
+        changes["phone"] = check_phone(changes["phone"])
+
     if changes.get("active") is False:
         if target.id == user.id:
             raise HTTPException(status_code=400, detail="不能停用当前登录的账号")
-        if target.role == "admin":
-            others = db.query(User).filter(User.role == "admin", User.active.is_(True),
-                                           User.id != target.id).count()
-            if others == 0:
-                raise HTTPException(status_code=400, detail="至少需要保留一个启用状态的管理员")
+        if target.role == "admin" and active_admins_except(db, target.id) == 0:
+            raise HTTPException(status_code=400, detail="至少需要保留一个启用状态的管理员")
+
+    if changes.get("role") == "doctor" and target.role == "admin":
+        if target.id == user.id:
+            raise HTTPException(status_code=400, detail="不能降级当前登录的管理员账号")
+        if active_admins_except(db, target.id) == 0:
+            raise HTTPException(status_code=400, detail="至少需要保留一个启用的管理员")
 
     for key, value in changes.items():
         setattr(target, key, value.strip() if isinstance(value, str) else value)
 
-    detail = "、".join(f"{k}={v}" for k, v in changes.items())
-    audit(db, user, "修改账号", "user", target.id, f"{target.username} · {detail}", request)
+    detail = "、".join(f"{k}={v}" for k, v in changes.items() if k != "phone")
+    audit(db, user, "修改账号", "user", target.id, f"{target.username} · {detail or '无变化'}", request)
     db.commit()
     db.refresh(target)
     return user_row(target)

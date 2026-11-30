@@ -35,6 +35,8 @@ async function request(path, { method = 'GET', body, form } = {}) {
 export const api = {
   login: (username, password) => request('/api/auth/login', { method: 'POST', body: { username, password } }),
   me: () => request('/api/auth/me'),
+  resetCode: (username) => request('/api/auth/reset/code', { method: 'POST', body: { username } }),
+  selfReset: (payload) => request('/api/auth/reset', { method: 'POST', body: payload }),
   dicts: () => request('/api/dicts'),
   patients: (status) => request(`/api/patients${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   patient: (id) => request(`/api/patients/${id}`),
