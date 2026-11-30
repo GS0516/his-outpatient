@@ -74,7 +74,7 @@ def test_assistant_degrades_without_llm(client, doctor):
     body = client.post("/api/assistant", json={"patientId": "P202611001", "question": "用药风险？"},
                        headers=doctor).json()
     assert body["source"] == "fallback"
-    assert "未接入" in body["answer"]
+    assert "未开启" in body["answer"]
     assert "仅供参考" in body["disclaimer"]
 
 

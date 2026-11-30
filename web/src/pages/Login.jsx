@@ -47,20 +47,20 @@ export default function Login({ onLogin, onHome }) {
           <p>依据《医院信息系统基本功能规范》第三章实现：病历、ICD-10 诊断、处方、处置、材料、检验检查申请、合理用药审查、结果比较与打印传送。</p>
           <ul className="lb-list">
             <li><i>01</i> 医生开方 / 管理员只读，越权返回 403</li>
-            <li><i>02</i> 口令 bcrypt 哈希，JWT 带角色与过期时间</li>
+            <li><i>02</i> 口令加密存储，登录后按角色区分权限</li>
             <li><i>03</i> 金额服务端计算，提交事务化并锁定</li>
             <li><i>04</i> 操作审计留痕：人、时间、对象、IP</li>
           </ul>
           <div className="lb-badges">
-            {['JWT + RBAC', '单事务提交', '五维用药审查', '全程审计', 'AI 分诊'].map((b) => (
+            {['权限分级', '数据留痕', '五维用药审查', '离线可用', '智能分诊'].map((b) => (
               <span key={b}>{b}</span>
             ))}
           </div>
           <div className="lb-checks">
             <div><b>服务</b><span className="dot dot--ok" />在线</div>
-            <div><b>口令</b><span>bcrypt · cost 12</span></div>
-            <div><b>会话</b><span>JWT 8 小时过期</span></div>
-            <div><b>数据</b><span>SQLite · 本地</span></div>
+            <div><b>口令</b><span>加密存储</span></div>
+            <div><b>会话</b><span>8 小时自动失效</span></div>
+            <div><b>数据</b><span>院内本地存储</span></div>
           </div>
         </div>
         <div className="lb-foot"><span>2026 秋季 · 医院信息系统实验</span><span className="mono">v3.1.0</span></div>
@@ -96,7 +96,7 @@ export default function Login({ onLogin, onHome }) {
               ))}
             </div>
             <p className="tiny muted" style={{ marginTop: 10, lineHeight: 1.7 }}>
-              口令以 bcrypt 哈希存储，仓库与前端产物内均无明文；医生可接诊开方，管理员只读查阅。
+              医生可接诊开方，管理员只读查阅；账号与口令由系统管理员统一发放。
             </p>
           </div>
         </form>

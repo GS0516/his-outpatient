@@ -45,7 +45,7 @@ export default function App() {
         <div className="boot-card">
           <span className="boot-ring" />
           <b>正在验证登录状态…</b>
-          <small>JWT 校验 · 角色与科室加载中</small>
+          <small>正在加载会话与角色信息</small>
         </div>
       </div>
     )

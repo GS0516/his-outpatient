@@ -13,7 +13,8 @@ const emptyDraft = (p) => ({
   note: '', diags: [], items: [], treatments: [], materials: [], labs: [], exams: [],
 })
 
-/* KPI 卡片右下角的装饰性走势线（不表示真实数据） */
+/* 结果来源的对外说法：不向医生暴露内部实现细节 */
+const SOURCE_LABEL = { llm: 'AI 智能增强', 'local-rule': '内置规则', fallback: '系统降级' }
 const SPARKS = [
   'M2 15 L9 11 L16 13 L23 7 L30 9 L37 4 L44 6 L52 2',
   'M2 13 L9 14 L16 10 L23 11 L30 7 L37 8 L44 5 L52 3',
@@ -292,7 +293,7 @@ export default function Workstation({ user, onLogout }) {
           </div>
 
           {!isDoctor && (
-            <div className="alert alert-info">当前账号为管理员，仅可查阅门诊病历与处方，<b>不能开方</b>（提交将返回 403）。</div>
+            <div className="alert alert-info">当前账号为管理员，仅可查阅门诊病历与处方，<b>不能开方</b>。</div>
           )}
 
           <div className="split">
@@ -951,7 +952,7 @@ function TriageModal({ onClose, notify }) {
             </div>
           )}
           <div className="alert alert-warn" style={{ marginTop: 10 }}>{result.disclaimer}</div>
-          <div className="tiny muted">结果来源：{result.source}{result.source === 'fallback' ? '（AI 不可用，已降级）' : result.source === 'local-rule' ? '（本地规则库）' : `（大模型${result.model ? ' · ' + result.model : ''}）`}</div>
+          <div className="tiny muted">结果来源：{SOURCE_LABEL[result.source] || '内置规则'}{result.source === 'fallback' ? '（AI 暂不可用，已自动降级）' : ''}</div>
         </div>
       )}
     </Modal>
@@ -1007,7 +1008,7 @@ function AssistantModal({ onClose, notify, sel }) {
 
       <div className="flex gap8" style={{ alignItems: 'center', marginBottom: 8 }}>
         <span className={'tag ' + (status && status.enabled ? 'tag-ok' : 'tag-warn')}>
-          {status === null ? '检测中…' : status.enabled ? `已接入 · ${status.model}` : '未接入（本地规则降级）'}
+          {status === null ? '检测中…' : status.enabled ? `已接入 · ${status.model}` : '未开启智能增强 · 当前为内置规则'}
         </span>
         <span className="tiny muted">
           {sel ? `上下文：${sel.name}（${sel.sex} ${sel.age} 岁，${sel.dept}）` : '未选择患者：仅按通用医学常识回答'}
@@ -1018,7 +1019,7 @@ function AssistantModal({ onClose, notify, sel }) {
         {log.length === 0 && <div className="tiny muted">问点什么，例如「结合过敏史，哪些药不能用？」</div>}
         {log.map((m, i) => (
           <div key={i} style={{ marginBottom: 10 }}>
-            <div className="tiny muted">{m.role === 'q' ? '医生提问' : `AI 回答${m.source === 'llm' ? (m.model ? ` · ${m.model}` : ' · 大模型') : m.source === 'fallback' ? ' · 降级' : ''}`}</div>
+            <div className="tiny muted">{m.role === 'q' ? '医生提问' : `AI 回答 · ${SOURCE_LABEL[m.source] || 'AI 智能增强'}`}</div>
             <div className="small ink2" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.text}</div>
           </div>
         ))}
