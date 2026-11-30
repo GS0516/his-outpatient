@@ -6,8 +6,15 @@ import { api, setToken } from '../api'
 //   - 生产构建默认关闭；演示部署可显式开启：VITE_DEMO_FILL=1 pnpm build
 const DEMO_FILL = import.meta.env.DEV || import.meta.env.VITE_DEMO_FILL === '1'
 const DEMO = [
-  { u: 'doctor', p: DEMO_FILL ? 'Doctor@123' : '', name: '医生 · 陈志远' },
-  { u: 'admin', p: DEMO_FILL ? 'Admin@123' : '', name: '管理员 · 王建国' },
+  { u: 'doctor', p: DEMO_FILL ? 'Doctor@123' : '', name: '医生 · 陈志远', desc: '接诊 · 开方' },
+  { u: 'admin', p: DEMO_FILL ? 'Admin@123' : '', name: '管理员 · 王建国', desc: '只读 · 运维' },
+]
+
+const POINTS = [
+  ['医生开方', '管理员只读，越权操作被拦截'],
+  ['金额核算', '按药品字典价自动计价'],
+  ['用药审查', '过敏、相互作用、剂量、禁忌'],
+  ['全程留痕', '人、时间、对象、来源'],
 ]
 
 export default function Login({ onLogin, onHome }) {
@@ -38,72 +45,85 @@ export default function Login({ onLogin, onHome }) {
     <div className="login-wrap">
       <section className="login-brand">
         <div className="lb-orbit" aria-hidden><i /><i /><i /></div>
-        <div className="lb-logo">
+
+        <header className="lb-logo">
           <span className="mark">＋</span>
-          <span>门诊医生工作站<small style={{ display: 'block', fontWeight: 400, fontSize: 10, letterSpacing: '.14em', color: 'var(--muted)' }}>HIS · OUTPATIENT</small></span>
-        </div>
-        <div className="lb-main">
+          <span>门诊医生工作站<small>HIS · OUTPATIENT</small></span>
+        </header>
+
+        <div className="lb-body">
+          <p className="lb-eyebrow">依据《医院信息系统基本功能规范》第三章</p>
           <h1>从接诊到处方<br /><span>一张病历走完</span></h1>
-          <p>依据《医院信息系统基本功能规范》第三章实现：病历、ICD-10 诊断、处方、处置、材料、检验检查申请、合理用药审查、结果比较与打印传送。</p>
-          <ul className="lb-list">
-            <li><i>01</i> 医生开方 / 管理员只读，越权返回 403</li>
-            <li><i>02</i> 口令加密存储，登录后按角色区分权限</li>
-            <li><i>03</i> 金额服务端计算，提交事务化并锁定</li>
-            <li><i>04</i> 操作审计留痕：人、时间、对象、IP</li>
-          </ul>
-          <div className="lb-badges">
-            {['权限分级', '数据留痕', '五维用药审查', '离线可用', '智能分诊'].map((b) => (
-              <span key={b}>{b}</span>
+          <p className="lb-lead">
+            病历、诊断、处方、处置、材料、检验检查申请与文书打印，一次录入全程流转；
+            提交即锁定，修改须走作废流程。
+          </p>
+          <ul className="lb-feats">
+            {POINTS.map(([t, d]) => (
+              <li key={t}><b>{t}</b><span>{d}</span></li>
             ))}
-          </div>
-          <div className="lb-checks">
-            <div><b>服务</b><span className="dot dot--ok" />在线</div>
-            <div><b>口令</b><span>加密存储</span></div>
-            <div><b>会话</b><span>8 小时自动失效</span></div>
-            <div><b>数据</b><span>院内本地存储</span></div>
-          </div>
+          </ul>
         </div>
-        <div className="lb-foot"><span>2026 秋季 · 医院信息系统实验</span><span className="mono">v3.1.0</span></div>
+
+        <div className="lb-meta">
+          <span><i className="dot dot--ok" />服务在线</span>
+          <span>账号由系统管理员发放</span>
+          <span>登录失败 5 次锁定 15 分钟</span>
+        </div>
+
+        <div className="lb-foot">
+          <span>2026 秋季 · 医院信息系统实验</span>
+          <span className="mono">v3.1.0</span>
+        </div>
       </section>
 
       <section className="login-panel">
-        <form className="login-card" onSubmit={submit}>
-          <h2>账号登录</h2>
-          <p className="sub">请使用医院统一账号登录，登录行为将被记录</p>
-          <div className="field">
-            <label htmlFor="u">用户名</label>
-            <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="doctor" />
-          </div>
-          <div className="field">
-            <label htmlFor="p">密码</label>
-            <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" />
-          </div>
-          {error && <div className="alert alert-danger" style={{ marginBottom: 10 }}>{error}</div>}
-          <button className="btn btn-primary" style={{ width: '100%', height: 42 }} disabled={busy}>{busy ? '登录中…' : '登 录'}</button>
-
-          <div className="demo">
-            <div className="demo-title">演示账号（{DEMO_FILL ? '点击一键填入' : '点击填入用户名'}）</div>
-            <div className="demo-grid">
-              {DEMO.map((d) => (
-                <button type="button" key={d.u} className="demo-item"
-                  onClick={() => {
-                    setUsername(d.u)
-                    setPassword(d.p)
-                    setError(d.p ? '' : '演示口令不随页面下发，请输入管理员提供的密码')
-                  }}>
-                  <b>{d.name}</b><span>{d.u}</span>
-                </button>
-              ))}
+        <div className="lp-stack">
+          <form className="login-card" onSubmit={submit}>
+            <div className="lp-head">
+              <h2>账号登录</h2>
+              <p className="sub">使用医院统一账号，登录行为将被记录</p>
             </div>
-            <p className="tiny muted" style={{ marginTop: 10, lineHeight: 1.7 }}>
-              医生可接诊开方，管理员只读查阅；账号与口令由系统管理员统一发放。
-            </p>
+
+            <div className="field">
+              <label htmlFor="u">用户名</label>
+              <input id="u" className="input" autoComplete="username" value={username}
+                onChange={(e) => setUsername(e.target.value)} placeholder="请输入用户名" />
+            </div>
+            <div className="field">
+              <label htmlFor="p">密码</label>
+              <input id="p" className="input" type="password" autoComplete="current-password" value={password}
+                onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" />
+            </div>
+
+            {error && <div className="alert alert-danger lp-err">{error}</div>}
+
+            <button className="btn btn-primary lp-submit" disabled={busy}>{busy ? '登录中…' : '登 录'}</button>
+
+            <div className="demo">
+              <div className="demo-title">演示账号{DEMO_FILL ? '（点击一键填入）' : '（点击填入用户名）'}</div>
+              <div className="demo-grid">
+                {DEMO.map((d) => (
+                  <button type="button" key={d.u} className="demo-item"
+                    onClick={() => {
+                      setUsername(d.u)
+                      setPassword(d.p)
+                      setError(d.p ? '' : '演示口令不随页面下发，请输入管理员提供的密码')
+                    }}>
+                    <b>{d.name}</b>
+                    <span>{d.u} · {d.desc}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="demo-note">医生可接诊开方，管理员只读查阅；账号与口令由系统管理员统一发放。</p>
+            </div>
+          </form>
+
+          <div className="lp-note">
+            <button type="button" className="link" onClick={onHome}>返回首页</button>
+            <span className="dot-sep" />
+            <span>门诊医生工作站 · v3.1.0</span>
           </div>
-        </form>
-        <div className="lp-note">
-          <span><i className="dot dot--ok" />服务在线</span>
-          <span>登录失败 5 次锁定 15 分钟</span>
-          <span className="mono">HIS · v3.1.0</span>
         </div>
       </section>
     </div>
