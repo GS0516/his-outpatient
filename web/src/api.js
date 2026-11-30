@@ -51,6 +51,11 @@ export const api = {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
     return request(`/api/admin/audit${q ? `?${q}` : ''}`)
   },
+  users: () => request('/api/admin/users'),
+  createUser: (payload) => request('/api/admin/users', { method: 'POST', body: payload }),
+  updateUser: (id, payload) => request(`/api/admin/users/${id}`, { method: 'PATCH', body: payload }),
+  resetUserPassword: (id, password = '') =>
+    request(`/api/admin/users/${id}/reset-password`, { method: 'POST', body: { password } }),
   importCsv: (file, encoding) => {
     const fd = new FormData()
     fd.append('file', file)

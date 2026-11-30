@@ -236,6 +236,7 @@ export default function Workstation({ user, onLogout }) {
           <button className="nav-item on"><span>▤</span><span className="label">门诊医生工作站</span></button>
           <button className="nav-item" onClick={() => setModal({ type: 'triage' })}><span>✚</span><span className="label">智能分诊助手</span></button>
           <button className="nav-item" onClick={() => setModal({ type: 'assistant' })}><span>✧</span><span className="label">AI 病历助手</span></button>
+          {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'users' })}><span>◉</span><span className="label">账号发放</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => openAudit()}><span>▦</span><span className="label">审计日志</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'import' })}><span>⇪</span><span className="label">药品批量导入</span></button>}
         </nav>
@@ -483,6 +484,7 @@ export default function Workstation({ user, onLogout }) {
         </Modal>
       )}
       {modal?.type === 'audit' && <AuditModal onClose={() => setModal(null)} />}
+      {modal?.type === 'users' && <UsersModal onClose={() => setModal(null)} notify={notify} me={user} />}
       {modal?.type === 'import' && <ImportModal onClose={() => setModal(null)} notify={notify} />}
       {modal?.type === 'triage' && <TriageModal onClose={() => setModal(null)} notify={notify} />}
       {modal?.type === 'assistant' && <AssistantModal onClose={() => setModal(null)} notify={notify} sel={sel} />}
@@ -1041,3 +1043,156 @@ function AssistantModal({ onClose, notify, sel }) {
   )
 }
 
+
+const USER_DEPTS = ['内科', '心血管内科', '神经内科', '消化内科', '呼吸内科', '外科', '骨科',
+  '儿科', '妇产科', '皮肤科', '眼科', '耳鼻喉科', '信息科']
+const ROLE_LABEL = { doctor: '医生', admin: '管理员' }
+const EMPTY_USER = { username: '', name: '', role: 'doctor', dept: '内科', title: '', password: '' }
+
+function UsersModal({ onClose, notify, me }) {
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [issued, setIssued] = useState(null)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState(EMPTY_USER)
+
+  const load = () => api.users().then(setRows).catch((e) => notify(e.message, 'danger'))
+  useEffect(() => { load() }, [])
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  async function create() {
+    if (!form.username.trim() || !form.name.trim()) return notify('账号与姓名不能为空', 'warn')
+    setBusy(true)
+    try {
+      const res = await api.createUser(form)
+      setIssued({ title: `账号已创建：${res.user.username}`, ...res.user, password: res.password })
+      setForm(EMPTY_USER)
+      setShowForm(false)
+      load()
+      notify('账号已创建，初始口令只显示一次')
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleActive(row) {
+    try {
+      await api.updateUser(row.id, { active: !row.active })
+      load()
+      notify(row.active ? `已停用 ${row.username}` : `已启用 ${row.username}`)
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  async function resetPassword(row) {
+    if (!window.confirm(`重置 ${row.username} 的登录口令？新口令只显示一次。`)) return
+    try {
+      const res = await api.resetUserPassword(row.id)
+      setIssued({ title: `口令已重置：${res.username}`, username: res.username, password: res.password })
+      load()
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  return (
+    <Modal title="账号发放与权限" width={780} onClose={onClose}
+      footer={<>
+        <button className="btn" onClick={onClose}>关闭</button>
+        <button className="btn btn-primary" disabled={busy} onClick={() => setShowForm((v) => !v)}>
+          {showForm ? '收起表单' : '新建账号'}
+        </button>
+      </>}>
+      <div className="alert alert-info">
+        新建账号或重置口令后，初始口令<strong>只显示一次</strong>。请当面或经内部渠道交给本人，并提醒其首次登录后修改。
+      </div>
+
+      {issued && (
+        <div className="alert alert-ok" style={{ display: 'block' }}>
+          <b>{issued.title}</b>
+          <div className="flex gap8" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            <input className="input mono" style={{ maxWidth: 180 }} readOnly value={issued.username} />
+            <input className="input mono" style={{ maxWidth: 220 }} readOnly value={issued.password}
+              onFocus={(e) => e.target.select()} />
+            <button className="btn btn-xs" onClick={() => setIssued(null)}>我已记录</button>
+          </div>
+          <div className="tiny muted" style={{ marginTop: 6 }}>口令未保存到任何地方，关闭后无法再查看，只能重新重置。</div>
+        </div>
+      )}
+
+      {showForm && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-hd"><h3>新建账号</h3></div>
+          <div className="card-bd">
+            <div className="row2">
+              <div className="field">
+                <label>登录账号</label>
+                <input className="input mono" value={form.username} onChange={set('username')} placeholder="如 zhangsan" />
+              </div>
+              <div className="field">
+                <label>姓名</label>
+                <input className="input" value={form.name} onChange={set('name')} placeholder="如 张三" />
+              </div>
+              <div className="field">
+                <label>角色</label>
+                <select className="input" value={form.role} onChange={set('role')}>
+                  <option value="doctor">医生（可接诊开方）</option>
+                  <option value="admin">管理员（只读 · 运维）</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>科室</label>
+                <select className="input" value={form.dept} onChange={set('dept')}>
+                  {USER_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>职称</label>
+                <input className="input" value={form.title} onChange={set('title')} placeholder="如 主治医师" />
+              </div>
+              <div className="field">
+                <label>初始口令（留空自动生成）</label>
+                <input className="input mono" value={form.password} onChange={set('password')} placeholder="至少 8 位，含字母与数字" />
+              </div>
+            </div>
+            <div className="flex gap8" style={{ marginTop: 4 }}>
+              <button className="btn btn-primary" disabled={busy} onClick={create}>{busy ? '创建中…' : '创建账号'}</button>
+              <button className="btn" onClick={() => { setForm(EMPTY_USER); setShowForm(false) }}>取消</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="table-wrap">
+        <table className="tbl" style={{ width: '100%' }}>
+          <thead>
+            <tr><th>账号</th><th>姓名</th><th>角色</th><th>科室</th><th>状态</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+          </thead>
+          <tbody>
+            {rows === null && <tr><td colSpan={6} className="muted small">加载中…</td></tr>}
+            {rows && rows.length === 0 && <tr><td colSpan={6} className="muted small">暂无账号</td></tr>}
+            {(rows || []).map((r) => (
+              <tr key={r.id}>
+                <td className="mono">{r.username}{r.id === me.id && <span className="tag" style={{ marginLeft: 6 }}>当前</span>}</td>
+                <td>{r.name}</td>
+                <td><span className={'tag ' + (r.role === 'admin' ? 'tag-brand' : 'tag-ok')}>{ROLE_LABEL[r.role] || r.role}</span></td>
+                <td>{r.dept}{r.title ? ' · ' + r.title : ''}</td>
+                <td><span className={'tag ' + (r.active ? 'tag-ok' : 'tag-danger')}>{r.active ? '启用' : '停用'}</span></td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <button className="btn btn-xs" onClick={() => resetPassword(r)}>重置口令</button>
+                  <button className="btn btn-xs" style={{ marginLeft: 6 }}
+                    disabled={r.id === me.id}
+                    onClick={() => toggleActive(r)}>{r.active ? '停用' : '启用'}</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
+  )
+}

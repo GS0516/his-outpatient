@@ -99,6 +99,9 @@ docker compose up -d --build  # → http://localhost:8080
 | GET | `/api/dashboard` | 工作台统计 | 登录 |
 | GET | `/api/admin/audit` | 审计日志 | admin |
 | POST | `/api/admin/drugs/import` | 药品 CSV 导入（逐行校验） | admin |
+| GET/POST | `/api/admin/users` | 账号列表 / 建立账号（初始口令仅返回一次） | admin |
+| PATCH | `/api/admin/users/{id}` | 修改姓名/科室、启用或停用（不可停用自己） | admin |
+| POST | `/api/admin/users/{id}/reset-password` | 重置登录口令（新口令仅返回一次） | admin |
 | POST | `/api/triage` | 智能分诊（大模型 + 白名单收敛 + 降级 + 免责声明） | 登录 |
 | POST | `/api/assistant` | AI 病历/用药助手（只读、限流 20 次/5 分钟） | 登录 |
 | GET | `/api/ai/status` | 大模型接入状态（不含密钥） | 登录 |

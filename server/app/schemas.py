@@ -63,3 +63,24 @@ class TriageIn(ApiModel):
 class AssistantIn(ApiModel):
     patient_id: str | None = Field(default=None, max_length=32)
     question: str = Field(default="", max_length=500)
+
+
+class UserIn(ApiModel):
+    """管理员建号：口令留空则自动生成并一次性返回。"""
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")
+    name: str = Field(min_length=1, max_length=32)
+    role: str = Field(default="doctor", pattern=r"^(doctor|admin)$")
+    dept: str = Field(default="内科", max_length=32)
+    title: str = Field(default="", max_length=32)
+    password: str = Field(default="", max_length=128)
+
+
+class UserPatchIn(ApiModel):
+    name: str | None = Field(default=None, min_length=1, max_length=32)
+    dept: str | None = Field(default=None, max_length=32)
+    title: str | None = Field(default=None, max_length=32)
+    active: bool | None = None
+
+
+class PasswordResetIn(ApiModel):
+    password: str = Field(default="", max_length=128)

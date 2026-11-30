@@ -1,5 +1,6 @@
 """认证路由：登录（含失败限速与临时锁定）、当前用户。"""
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import ratelimit
@@ -39,7 +40,7 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
             headers={"Retry-After": str(remain)},
         )
 
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    user = db.query(User).filter(func.lower(User.username) == payload.username.strip().lower()).first()
     if user is None or not verify_password(payload.password, user.password_hash):
         locked = ratelimit.register_failure(key)
         reason = "口令校验未通过" if user else "账号不存在"

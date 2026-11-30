@@ -1,5 +1,8 @@
 """认证、授权与审计。"""
 import os
+import re
+import secrets
+import string
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -15,6 +18,9 @@ SECRET = os.getenv("JWT_SECRET", "dev-only-secret-please-replace-with-32bytes-mi
 ALGORITHM = "HS256"
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "8"))
 
+MIN_PASSWORD_LEN = 8
+MAX_PASSWORD_LEN = 128
+
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -27,6 +33,28 @@ def verify_password(raw: str, hashed: str) -> bool:
         return bcrypt.checkpw(raw.encode("utf-8"), hashed.encode("utf-8"))
     except ValueError:
         return False
+
+
+def password_problem(raw: str) -> str | None:
+    """口令强度校验；合规返回 None。管理员建号与重置口令共用。"""
+    if not raw or len(raw) < MIN_PASSWORD_LEN:
+        return f"口令至少 {MIN_PASSWORD_LEN} 位"
+    if len(raw) > MAX_PASSWORD_LEN:
+        return f"口令不能超过 {MAX_PASSWORD_LEN} 位"
+    if not re.search(r"[A-Za-z]", raw):
+        return "口令需包含字母"
+    if not re.search(r"\d", raw):
+        return "口令需包含数字"
+    return None
+
+
+def random_password(length: int = 12) -> str:
+    """生成一个必定满足强度要求的初始口令。"""
+    alphabet = string.ascii_letters + string.digits
+    while True:
+        candidate = "".join(secrets.choice(alphabet) for _ in range(length))
+        if password_problem(candidate) is None:
+            return candidate
 
 
 def create_token(user: User) -> str:

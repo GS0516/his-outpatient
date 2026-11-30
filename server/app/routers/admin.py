@@ -4,11 +4,13 @@ import io
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import AuditLog, Drug, User
-from ..security import audit, require_roles
+from ..schemas import PasswordResetIn, UserIn, UserPatchIn
+from ..security import audit, hash_password, password_problem, random_password, require_roles
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -104,3 +106,90 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
           f"成功 {ok} 条，失败 {len(failed)} 条，重复 {len(duplicates)} 条", request)
     db.commit()
     return {"success": ok, "failed": failed, "duplicates": duplicates}
+
+
+# ---------------------------------------------------------------- 账号发放
+def user_row(u: User) -> dict:
+    return {"id": u.id, "username": u.username, "name": u.name, "role": u.role,
+            "dept": u.dept, "title": u.title, "active": bool(u.active)}
+
+
+def next_user_id(db: Session) -> str:
+    nums = [int(u.id[1:]) for u in db.query(User).all() if u.id.startswith("U") and u.id[1:].isdigit()]
+    return f"U{(max(nums) + 1 if nums else 1):03d}"
+
+
+@router.get("/users")
+def list_users(user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    return [user_row(u) for u in db.query(User).order_by(User.id).all()]
+
+
+@router.post("/users", status_code=201)
+def create_user(payload: UserIn, request: Request,
+                user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    username = payload.username.strip().lower()
+    if db.query(User).filter(func.lower(User.username) == username).first():
+        raise HTTPException(status_code=409, detail=f"账号已存在：{username}")
+
+    raw_password = payload.password or random_password()
+    problem = password_problem(raw_password)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+
+    new_user = User(
+        id=next_user_id(db), username=username, name=payload.name.strip(), role=payload.role,
+        dept=payload.dept.strip(), title=payload.title.strip(),
+        password_hash=hash_password(raw_password), active=True,
+    )
+    db.add(new_user)
+    audit(db, user, "创建账号", "user", new_user.id,
+          f"{username} · 角色 {payload.role} · 科室 {new_user.dept}", request)
+    db.commit()
+    db.refresh(new_user)
+    # 口令只在这里返回一次，不落库、不入审计
+    return {"user": user_row(new_user), "password": raw_password}
+
+
+@router.patch("/users/{uid}")
+def update_user(uid: str, payload: UserPatchIn, request: Request,
+                user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    target = db.get(User, uid)
+    if not target:
+        raise HTTPException(status_code=404, detail="账号不存在")
+
+    changes = payload.model_dump(exclude_none=True)
+    if changes.get("active") is False:
+        if target.id == user.id:
+            raise HTTPException(status_code=400, detail="不能停用当前登录的账号")
+        if target.role == "admin":
+            others = db.query(User).filter(User.role == "admin", User.active.is_(True),
+                                           User.id != target.id).count()
+            if others == 0:
+                raise HTTPException(status_code=400, detail="至少需要保留一个启用状态的管理员")
+
+    for key, value in changes.items():
+        setattr(target, key, value.strip() if isinstance(value, str) else value)
+
+    detail = "、".join(f"{k}={v}" for k, v in changes.items())
+    audit(db, user, "修改账号", "user", target.id, f"{target.username} · {detail}", request)
+    db.commit()
+    db.refresh(target)
+    return user_row(target)
+
+
+@router.post("/users/{uid}/reset-password")
+def reset_password(uid: str, payload: PasswordResetIn, request: Request,
+                   user: User = Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    target = db.get(User, uid)
+    if not target:
+        raise HTTPException(status_code=404, detail="账号不存在")
+
+    raw_password = payload.password or random_password()
+    problem = password_problem(raw_password)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+
+    target.password_hash = hash_password(raw_password)
+    audit(db, user, "重置账号口令", "user", target.id, target.username, request)
+    db.commit()
+    return {"username": target.username, "password": raw_password}
