@@ -628,10 +628,6 @@ body {
 }
 
 /* 三层同心环，速度与方向各不相同 */
-.lb-ring { position: absolute; left: 50%; top: 44%; border-radius: 50%; transform: translate(-50%, -50%); }
-.lb-ring--1 { width: 340px; height: 340px; border: 1px dashed rgba(18, 165, 148, .30); animation: lbSpin 42s linear infinite; }
-.lb-ring--2 { width: 520px; height: 520px; border: 1px solid rgba(37, 99, 235, .16); animation: lbSpin 68s linear infinite reverse; }
-.lb-ring--3 { width: 720px; height: 720px; border: 1px solid rgba(124, 156, 247, .10); animation: lbSpin 104s linear infinite; }
 @keyframes lbSpin {
   from { transform: translate(-50%, -50%) rotate(0deg); }
   to { transform: translate(-50%, -50%) rotate(360deg); }
@@ -678,4 +674,52 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .lb-blob, .lb-ring, .lb-beam { animation: none !important; }
+}
+
+/* 环的漫游：外层管位移，内层管自转，两条动画互不覆盖 */
+.lb-ring-wrap { position: absolute; left: 50%; top: 44%; will-change: transform; }
+.lb-ring-wrap--1 { animation: lbWander1 68s ease-in-out infinite; }
+.lb-ring-wrap--2 { animation: lbWander2 94s ease-in-out infinite; }
+.lb-ring-wrap--3 { animation: lbWander3 128s ease-in-out infinite; }
+
+.lb-ring {
+  display: block; position: relative; border-radius: 50%;
+  animation: lbSpin 46s linear infinite;
+}
+.lb-ring--1 {
+  width: 340px; height: 340px; margin: -170px 0 0 -170px;
+  border: 1px dashed rgba(18, 165, 148, .30);
+}
+.lb-ring--2 {
+  width: 520px; height: 520px; margin: -260px 0 0 -260px;
+  border: 1px solid rgba(37, 99, 235, .16);
+  animation-duration: 72s; animation-direction: reverse;
+}
+.lb-ring--3 {
+  width: 720px; height: 720px; margin: -360px 0 0 -360px;
+  border: 1px solid rgba(124, 156, 247, .10);
+  animation-duration: 108s;
+}
+
+@keyframes lbSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 三条互不相同的漂移路径，让环在不同位置交错 */
+@keyframes lbWander1 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(72px, -46px, 0); }
+  56% { transform: translate3d(-34px, 58px, 0); }
+  82% { transform: translate3d(-78px, -24px, 0); }
+}
+@keyframes lbWander2 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  32% { transform: translate3d(-92px, 44px, 0); }
+  64% { transform: translate3d(64px, 68px, 0); }
+}
+@keyframes lbWander3 {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  38% { transform: translate3d(104px, 58px, 0); }
+  72% { transform: translate3d(-72px, -52px, 0); }
 }

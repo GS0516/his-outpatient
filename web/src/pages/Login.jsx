@@ -48,9 +48,15 @@ export default function Login({ onLogin, onHome }) {
           <span className="lb-blob lb-blob--a" />
           <span className="lb-blob lb-blob--b" />
           <span className="lb-blob lb-blob--c" />
-          <span className="lb-ring lb-ring--1"><i className="lb-ring__dot" /></span>
-          <span className="lb-ring lb-ring--2"><i className="lb-ring__dot" /></span>
-          <span className="lb-ring lb-ring--3" />
+          <span className="lb-ring-wrap lb-ring-wrap--1">
+            <span className="lb-ring lb-ring--1"><i className="lb-ring__dot" /></span>
+          </span>
+          <span className="lb-ring-wrap lb-ring-wrap--2">
+            <span className="lb-ring lb-ring--2"><i className="lb-ring__dot" /></span>
+          </span>
+          <span className="lb-ring-wrap lb-ring-wrap--3">
+            <span className="lb-ring lb-ring--3" />
+          </span>
           <span className="lb-beam" />
         </div>
 
