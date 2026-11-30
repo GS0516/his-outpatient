@@ -195,9 +195,17 @@ function ResetModal({ onClose, onDone, initialUsername }) {
     try {
       const r = await api.resetCode(username.trim())
       setHint(r.hint || '')
-      setInfo(r.demoCode
-        ? `演示模式：验证码 ${r.demoCode}（未接短信网关时在页面显示）`
-        : (r.message || '验证码已发送'))
+      if (r.demoCode) {
+        // 演示模式（未接短信网关）：用浏览器原生弹窗把验证码提示出来，并自动填入
+        window.alert(
+          `【演示模式】验证码：${r.demoCode}\n\n` +
+          `正式环境会把这条验证码发送到绑定手机 ${r.hint || '（未绑定）'}，页面不会显示。`
+        )
+        setCode(r.demoCode)
+        setInfo('')
+      } else {
+        setInfo(r.message || '验证码已发送')
+      }
       setCool(60)
     } catch (e) {
       setErr(e.message)
