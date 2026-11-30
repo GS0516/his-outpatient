@@ -295,7 +295,7 @@ export default function Home({ user, onStart }) {
           </p>
           <div className="hp-quote__meta">
             <span className="hp-quote__av">HIS</span>
-            <span>第三章实现要点 · v3.0.0</span>
+            <span>第三章实现要点 · v3.1.0</span>
           </div>
         </blockquote>
       </section>
@@ -313,7 +313,7 @@ export default function Home({ user, onStart }) {
       <footer className="hp-foot">
         <div className="hp-foot__brand">
           <span className="hp-foot__mark">＋</span>
-          <div><b>门诊医生工作站</b><small>HIS · OUTPATIENT · v3.0.0</small></div>
+          <div><b>门诊医生工作站</b><small>HIS · OUTPATIENT · v3.1.0</small></div>
         </div>
         <div className="hp-foot__cols">
           <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>合理用药审查</span></div>

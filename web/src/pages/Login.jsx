@@ -63,7 +63,7 @@ export default function Login({ onLogin, onHome }) {
             <div><b>数据</b><span>SQLite · 本地</span></div>
           </div>
         </div>
-        <div className="lb-foot"><span>2026 秋季 · 医院信息系统实验</span><span className="mono">v3.0.0</span></div>
+        <div className="lb-foot"><span>2026 秋季 · 医院信息系统实验</span><span className="mono">v3.1.0</span></div>
       </section>
 
       <section className="login-panel">
@@ -103,7 +103,7 @@ export default function Login({ onLogin, onHome }) {
         <div className="lp-note">
           <span><i className="dot dot--ok" />服务在线</span>
           <span>登录失败 5 次锁定 15 分钟</span>
-          <span className="mono">HIS · v3.0.0</span>
+          <span className="mono">HIS · v3.1.0</span>
         </div>
       </section>
     </div>

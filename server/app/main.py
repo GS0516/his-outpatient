@@ -71,9 +71,19 @@ async def security_headers(request: Request, call_next):
         "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
         "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     )
+
+    # 缓存策略：入口 HTML 必须每次回源，否则发版后浏览器仍跑旧 bundle；
+    # 带内容哈希的静态资源可以放心长缓存。
+    path = request.url.path
+    ctype = response.headers.get("content-type", "")
+    if ctype.startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    elif path.startswith("/assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+
     if IS_PROD:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if request.url.path.startswith("/api/"):     # 只有接口禁缓存，静态资源照常走浏览器缓存
+        if path.startswith("/api/"):     # 只有接口禁缓存，静态资源照常走浏览器缓存
             response.headers.setdefault("Cache-Control", "no-store")
     return response
 

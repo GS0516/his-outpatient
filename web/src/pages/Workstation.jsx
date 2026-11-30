@@ -256,6 +256,7 @@ export default function Workstation({ user, onLogout }) {
           <div className="crumb">工作台 / <b>门诊医生工作站</b></div>
           <div className="top-right">
             <span className="tag tag-brand">门诊</span>
+            <span className="tag" style={{ fontFamily: 'var(--mono)' }}>v3.1.0</span>
             <span className="clock">{clock.toLocaleString('zh-CN', { hour12: false })}</span>
           </div>
         </header>
