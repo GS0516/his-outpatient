@@ -562,3 +562,49 @@ body {
   .lb-body h1 { font-size: 25px; }
   .lb-lead { font-size: 12.5px; }
 }
+
+/* ==========================================================================
+   登录页左栏：整体放大 + 贴中线右对齐，收掉中间的大块空当
+   ========================================================================== */
+.login-wrap { grid-template-columns: 1.08fr .92fr; }
+
+/* 四段内容共用同一列，统一向右收，左边缘对齐 */
+.login-brand { padding: 52px 56px 40px; }
+.lb-logo,
+.lb-body,
+.lb-meta,
+.lb-foot { width: 100%; max-width: 620px; margin-left: auto; margin-right: 0; }
+
+.lb-logo { font-size: 14px; }
+.lb-body { gap: 18px; }
+.lb-body h1 { font-size: clamp(30px, 3.1vw, 43px); line-height: 1.22; }
+.lb-lead { font-size: 14px; line-height: 1.9; max-width: 560px; }
+.lb-feats { gap: 12px; }
+.lb-feats li { padding: 13px 15px; border-radius: 13px; }
+.lb-feats b { font-size: 13.5px; }
+.lb-feats span { font-size: 11.5px; }
+.lb-meta { font-size: 12px; }
+
+@media (max-width: 1240px) {
+  .login-brand { padding: 44px 36px 32px; }
+  .lb-logo, .lb-body, .lb-meta, .lb-foot { max-width: 560px; }
+  .lb-body h1 { font-size: clamp(28px, 3.4vw, 36px); }
+}
+@media (max-width: 900px) {
+  .login-wrap { grid-template-columns: 1fr; }
+  .login-brand { padding: 22px 20px 18px; }
+  .lb-logo, .lb-body, .lb-meta, .lb-foot { max-width: none; margin-left: 0; }
+  .lb-body h1 { font-size: 26px; }
+}
+
+/* 右栏卡片略放大，与左栏放大后的体量匹配，避免右半显得空 */
+.lp-stack { width: min(424px, 100%); }
+.login-panel { padding: 44px 40px 44px 56px; }
+.login-card { width: 100%; padding: 32px 30px; }
+.login-card h2, .lp-head h2 { font-size: 22px; }
+.input { height: 42px; }
+
+@media (max-width: 900px) {
+  .login-panel { padding: 18px 16px 32px; }
+  .login-card { padding: 24px 20px; }
+}
