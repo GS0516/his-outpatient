@@ -228,7 +228,8 @@ export default function Workstation({ user, onLogout }) {
 
   if (!dicts) return <div className="boot">正在加载字典…</div>
 
-  const waitingCount = patients.filter((p) => p.status === '待诊').length
+  const waitingCount = kpi?.waiting ?? patients.filter((p) => p.status === '待诊').length
+  const doneCount = kpi?.done ?? patients.filter((p) => p.status === '已完成').length
   const lockedView = !!locked
 
   return (
@@ -309,12 +310,12 @@ export default function Workstation({ user, onLogout }) {
             <div className="card">
               <div className="card-hd">
                 <h3>候诊队列</h3>
-                <span className="tag tag-brand">{queueTab === '待诊' ? waitingCount : ''}</span>
+                <span className="tag tag-brand">{queueTab === '待诊' ? waitingCount : doneCount}</span>
               </div>
               <div className="tabs" style={{ padding: '0 8px' }}>
                 {['待诊', '已完成'].map((k) => (
                   <button key={k} className={'tab' + (queueTab === k ? ' on' : '')} onClick={() => { setQueueTab(k); searchRef.current = '' }}>
-                    {k}<span className="cnt">{k === '待诊' ? waitingCount : patients.filter((p) => p.status === '已完成').length}</span>
+                    {k}<span className="cnt">{k === '待诊' ? waitingCount : doneCount}</span>
                   </button>
                 ))}
               </div>
