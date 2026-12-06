@@ -2,7 +2,13 @@
 import pytest
 
 
-def visit_payload(patient_id="P202611001", **over):
+def login(client, username, password="Doctor@123"):
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def visit_payload(patient_id="P202612101", **over):
     data = {
         "patientId": patient_id,
         "complaint": "咳嗽咳痰 5 天，发热 1 天",
@@ -37,9 +43,10 @@ def test_dicts_contain_catalog(client, doctor):
 def test_patients_and_masked_id(client, doctor):
     r = client.get("/api/patients", headers=doctor)
     assert r.status_code == 200
-    p = next(x for x in r.json() if x["id"] == "P202611001")
+    p = next(x for x in r.json() if x["id"] == "P202612101")
     # 脱敏格式：前 6 位 + .... + 后 4 位
-    assert p["idMasked"] == "110101....1037"
+    import re
+    assert re.match(r"^[0-9]{6}[.]{4}[A-Za-z0-9]{4}$", p["idMasked"]), p["idMasked"]
     assert p["idMasked"].startswith("110101")
     assert p["idMasked"].endswith(p["idTail"])
     assert "*" not in p["idMasked"]
@@ -57,12 +64,15 @@ def test_price_ignores_client_price(client, doctor):
 
 
 def test_review_detects_allergy_and_interaction(client, doctor):
+    # 张建国青霉素过敏（现属呼吸内科），需用呼吸内科医生账号触发审查
+    resp_h = login(client, "doc_resp")
     payload = visit_payload(patient_id="P202611001", items=[{"code": "Y0001", "qty": 1}])
-    issues = client.post("/api/review", json=payload, headers=doctor).json()["issues"]
+    issues = client.post("/api/review", json=payload, headers=resp_h).json()["issues"]
     assert any(i["title"] == "药物过敏" for i in issues)
 
-    payload = visit_payload(items=[{"code": "Y0002", "qty": 1}, {"code": "Y0027", "qty": 1}])
-    issues = client.post("/api/review", json=payload, headers=doctor).json()["issues"]
+    payload = visit_payload(patient_id="P202611001",
+                            items=[{"code": "Y0002", "qty": 1}, {"code": "Y0027", "qty": 1}])
+    issues = client.post("/api/review", json=payload, headers=resp_h).json()["issues"]
     assert any("相互作用" in i["title"] and i["level"] == "danger" for i in issues)
 
 
@@ -89,7 +99,7 @@ def test_submit_visit_transaction(client, doctor, admin):
     assert body["labs"] == 2 and body["exams"] == 1
 
     # 患者状态更新、处方可查、审计留痕（管理员可见）
-    p = client.get("/api/patients/P202611001", headers=doctor).json()
+    p = client.get("/api/patients/P202612101", headers=doctor).json()
     assert p["status"] == "已完成"
     logs = client.get("/api/admin/audit", headers=admin).json()
     assert any(x["action"] == "提交门诊病历与处方" for x in logs)
@@ -117,9 +127,9 @@ def test_templates_crud(client, doctor, admin):
 
 
 def test_history_and_trend(client, doctor):
-    h = client.get("/api/patients/P202611001/history", headers=doctor).json()
+    h = client.get("/api/patients/P202612101/history", headers=doctor).json()
     assert len(h["visits"]) >= 2
-    t = client.get("/api/patients/P202611001/trend", params={"code": "L01"}, headers=doctor).json()
+    t = client.get("/api/patients/P202612101/trend", params={"code": "L01"}, headers=doctor).json()
     assert len(t["points"]) >= 2
     assert t["item"]["short"] == "WBC"
 

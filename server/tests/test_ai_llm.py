@@ -5,6 +5,13 @@
 import pytest
 
 from app import llm
+
+
+def login(client, username, password="Doctor@123"):
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
 from app.routers import ai as ai_router
 
 
@@ -71,14 +78,16 @@ def test_triage_injection_text_does_not_break(client, doctor):
 
 # ---------------------------------------------------------------- 助手
 def test_assistant_degrades_without_llm(client, doctor):
+    resp_h = login(client, "doc_resp")
     body = client.post("/api/assistant", json={"patientId": "P202611001", "question": "用药风险？"},
-                       headers=doctor).json()
+                       headers=resp_h).json()
     assert body["source"] == "fallback"
     assert "未开启" in body["answer"]
     assert "仅供参考" in body["disclaimer"]
 
 
 def test_assistant_with_llm_and_patient_context(client, doctor, monkeypatch):
+    from app.security import hash_password  # noqa: F401
     seen = {}
 
     async def fake_text(system, user, max_tokens=None):
@@ -88,9 +97,10 @@ def test_assistant_with_llm_and_patient_context(client, doctor, monkeypatch):
 
     monkeypatch.setattr(llm, "enabled", lambda: True)
     monkeypatch.setattr(llm, "chat_text", fake_text)
+    resp_h = login(client, "doc_resp")
     body = client.post("/api/assistant",
                        json={"patientId": "P202611001", "question": "本次可用哪些抗生素？"},
-                       headers=doctor).json()
+                       headers=resp_h).json()
     assert body["source"] == "llm"
     assert "青霉素过敏" in body["answer"]
     # 上下文确实带上了患者事实，且系统提示强调不得下诊断

@@ -38,7 +38,7 @@ def test_submit_deducts_stock(client, doctor):
     with SessionLocal() as db:
         before = db.get(Drug, "Y0007").stock
 
-    pid = "P202611001"
+    pid = "P202612101"
     r = client.post("/api/visits", json=visit_payload(pid), headers=doctor)
     assert r.status_code == 201, r.text
 
@@ -61,7 +61,7 @@ def test_void_restores_stock(client, doctor):
     with SessionLocal() as db:
         before = db.get(Drug, "Y0009").stock
 
-    r = client.post("/api/visits", json=visit_payload("P202611001",
+    r = client.post("/api/visits", json=visit_payload("P202612101",
                   items=[{"code": "Y0009", "qty": 3}]), headers=doctor)
     if r.status_code == 409:
         pytest.skip("该患者有待收费处方，先作废再测")
@@ -88,7 +88,7 @@ def test_insufficient_stock_rejected(client, doctor):
         drug.stock = 1          # 造一个只够 1 盒的库存
         db.commit()
 
-    r = client.post("/api/visits", json=visit_payload("P202611001",
+    r = client.post("/api/visits", json=visit_payload("P202612101",
                   items=[{"code": "Y0013", "qty": 5}]), headers=doctor)
     assert r.status_code == 409, r.text
     assert "库存不足" in r.json()["detail"]

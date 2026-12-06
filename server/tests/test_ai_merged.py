@@ -62,7 +62,7 @@ def test_triage_api_still_whitelisted(client, doctor):
 
 def test_assistant_api_still_works(client, doctor):
     """后端 /api/assistant 仍可用（不接模型时降级为提示）。"""
-    r = client.post("/api/assistant", json={"patientId": "P202611001", "question": "用药风险"},
+    r = client.post("/api/assistant", json={"patientId": "P202612101", "question": "用药风险"},
                     headers=doctor)
     assert r.status_code == 200, r.text
     body = r.json()

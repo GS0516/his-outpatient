@@ -67,12 +67,12 @@ def test_backend_rejects_missing_diagnosis_still():
         tok = c.post("/api/auth/login",
                      json={"username": "doctor", "password": "Doctor@123"}).json()["token"]
         h = {"Authorization": f"Bearer {tok}"}
-        r = c.post("/api/visits", json={"patientId": "P202611001", "complaint": "x",
+        r = c.post("/api/visits", json={"patientId": "P202612101", "complaint": "x",
                                        "items": [{"code": "Y0002", "qty": 1}]}, headers=h)
         assert r.status_code == 400
         assert "诊断" in r.json()["detail"]
 
-        ok = c.post("/api/visits", json={"patientId": "P202611001", "complaint": "x",
+        ok = c.post("/api/visits", json={"patientId": "P202612101", "complaint": "x",
                                           "diagnoses": ["J18.900"],
                                           "items": [{"code": "Y0002", "qty": 1}]}, headers=h)
         assert ok.status_code == 201

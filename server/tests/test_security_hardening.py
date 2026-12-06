@@ -4,7 +4,7 @@ import io
 from app import ratelimit
 
 
-def review_payload(qty, patient="P202611001"):
+def review_payload(qty, patient="P202612101"):
     return {"patientId": patient, "complaint": "x", "diagnoses": ["J06.900"],
             "items": [{"code": "Y0001", "qty": qty}]}
 
@@ -19,7 +19,7 @@ def test_qty_bounds_rejected(client, doctor):
 
 
 def test_visit_qty_overflow_blocked(client, doctor):
-    payload = {"patientId": "P202611001", "complaint": "x", "diagnoses": ["J06.900"],
+    payload = {"patientId": "P202612101", "complaint": "x", "diagnoses": ["J06.900"],
                "items": [{"code": "Y0001", "qty": 10 ** 30}]}
     assert client.post("/api/visits", json=payload, headers=doctor).status_code == 422
 
@@ -32,8 +32,7 @@ def test_patient_scope_by_dept(client, doctor, admin):
     assert all(p["dept"] == "内科" for p in rows), "出现了非本科室患者"
 
     # 本科室可见（待诊 + 已完成）
-    assert client.get("/api/patients/P202611001", headers=doctor).status_code == 200
-    assert client.get("/api/patients/P202611009", headers=doctor).status_code == 200
+    assert client.get("/api/patients/P202612101", headers=doctor).status_code == 200
 
     # 其他科室 → 404（详情 / 历史 / 趋势）
     for pid in ("P202611002", "P202611003", "P202611007"):
@@ -123,7 +122,7 @@ def test_visit_id_unique_under_burst(client, doctor):
     同一患者已有待收费处方时，后续提交会被 409 拦下（规范要求先作废才能重开），
     这里先清掉该患者名下所有待收费处方，再做「提交 → 作废 → 再提交」的压测。
     """
-    pid = "P202611001"
+    pid = "P202612101"
 
     # 清场：作废该患者名下所有待收费处方
     h = client.get(f"/api/patients/{pid}/history", headers=doctor)

@@ -205,7 +205,7 @@ def seed(db: Session) -> None:
     if db.query(Patient).count() == 0:
         rows = [
             ("P202611001", "M0001231", "C88001231", "张建国", "男", 63, "138****2210", "1037", "职工医保", "青霉素类",
-             "待诊", "内科", "陈志远", "咳嗽咳痰 5 天，加重伴发热 1 天",
+             "待诊", "呼吸内科", "何秋芸", "咳嗽咳痰 5 天，加重伴发热 1 天",
              "5 天前受凉后咳嗽，咳白色粘痰；1 天前发热 38.6℃，伴乏力、纳差。",
              "高血压 10 年，规律服用氨氯地平；青霉素皮试阳性。",
              "咽部充血，双肺呼吸音粗，右下肺可闻及少量湿啰音。", 38.6, 96, "148/92"),
@@ -237,11 +237,17 @@ def seed(db: Session) -> None:
     if db.query(Visit).count() == 0:
         db.add_all([
             Visit(id="V20260812001", patient_id="P202611001", patient_name="张建国", date="2026-08-12",
-                  time="2026-08-12 09:20", dept="内科", doctor="陈志远", complaint="咳嗽 3 天",
+                  time="2026-08-12 09:20", dept="呼吸内科", doctor="何秋芸", complaint="咳嗽 3 天",
                   diagnosis="急性支气管炎（J20.900）", diags=["J20.900"], total=26.5, status="已提交"),
             Visit(id="V20261003002", patient_id="P202611001", patient_name="张建国", date="2026-10-03",
-                  time="2026-10-03 10:10", dept="内科", doctor="陈志远", complaint="咳嗽复发伴低热",
+                  time="2026-10-03 10:10", dept="呼吸内科", doctor="何秋芸", complaint="咳嗽复发伴低热",
                   diagnosis="急性支气管炎（J20.900）", diags=["J20.900"], total=42.7, status="已提交"),
+            Visit(id="V20261015001", patient_id="P202612101", patient_name="刘明远", date="2026-10-15",
+                  time="2026-10-15 09:30", dept="内科", doctor="陈志远", complaint="上腹隐痛不适",
+                  diagnosis="慢性胃炎（K29.300）", diags=["K29.300"], total=42.7, status="已提交"),
+            Visit(id="V20261201002", patient_id="P202612101", patient_name="刘明远", date="2026-12-01",
+                  time="2026-12-01 10:15", dept="内科", doctor="陈志远", complaint="胃痛复发伴反酸",
+                  diagnosis="慢性胃炎伴反流（K29.300）", diags=["K29.300"], total=56.4, status="已提交"),
             Visit(id="V20261110003", patient_id="P202611002", patient_name="李秀兰", date="2026-11-10",
                   time="2026-11-10 15:40", dept="心血管内科", doctor="林晓雯", complaint="活动后胸闷",
                   diagnosis="冠状动脉粥样硬化性心脏病（I25.103）", diags=["I25.103"], total=15.6, status="已提交"),
@@ -252,6 +258,12 @@ def seed(db: Session) -> None:
             LabOrder(id="LB20261126001", patient_id="P202611001", visit_id="V20261003002",
                      items=["L01", "L05"], specimen="全血", status="待审核",
                      results=[{"code": "L01", "v": 11.2}, {"code": "L05", "v": 24.6}], created_at="2026-10-03 10:20"),
+            LabOrder(id="LB20261015001", patient_id="P202612101", visit_id="V20261015001",
+                     items=["L01", "L05"], specimen="全血", status="已发布",
+                     results=[{"code": "L01", "v": 7.4}, {"code": "L05", "v": 12.1}], created_at="2026-10-15 09:50"),
+            LabOrder(id="LB20261201002", patient_id="P202612101", visit_id="V20261201002",
+                     items=["L01", "L05"], specimen="全血", status="待审核",
+                     results=[{"code": "L01", "v": 8.9}, {"code": "L05", "v": 19.3}], created_at="2026-12-01 10:30"),
             LabOrder(id="LB20260812001", patient_id="P202611001", visit_id="V20260812001",
                      items=["L01", "L05"], specimen="全血", status="已发布",
                      results=[{"code": "L01", "v": 9.1}, {"code": "L05", "v": 12.4}], created_at="2026-08-12 09:35"),
@@ -263,13 +275,17 @@ def seed(db: Session) -> None:
 
     if db.query(Template).count() == 0:
         db.add_all([
-            Template(id="TPL01", name="上呼吸道感染", owner="陈志远", dept="内科",
+            Template(id="TPL01", name="上呼吸道感染", owner="何秋芸", dept="呼吸内科",
                      items=[{"code": "Y0009", "qty": 1, "usage": "口服 10ml 每日三次"},
                             {"code": "Y0007", "qty": 1, "usage": "口服 0.5g 必要时"}],
                      note="对症治疗，多饮水", created_at="2026-11-01 08:00"),
             Template(id="TPL02", name="高血压随访", owner="林晓雯", dept="心血管内科",
                      items=[{"code": "Y0011", "qty": 2, "usage": "口服 5mg 每日一次"}],
                      note="监测血压，2 周复诊", created_at="2026-11-02 08:00"),
+            Template(id="TPL03", name="慢性胃炎随访", owner="陈志远", dept="内科",
+                     items=[{"code": "Y0013", "qty": 1, "usage": "口服 20mg 每晚一次"},
+                            {"code": "Y0006", "qty": 1, "usage": "餐后口服 0.3g 每日两次"}],
+                     note="规律饮食，忌生冷辛辣，4 周复诊", created_at="2026-11-03 08:00"),
         ])
 
     # 各科室医生账号与患者（幂等补齐，演示用）
