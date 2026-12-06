@@ -190,7 +190,7 @@ cd server && pytest -q          # 63 passed
 - **上线建议**：`api` 部署 Render/Fly（或任意 VPS 的 compose），`web` 部署 Vercel/Netlify 或同机 nginx；`ALLOW_ORIGINS` 改成真实域名，`JWT_SECRET` 用 32 字节随机值。
 
 ### 接入真实短信网关
-
+### 接入真实短信网关
 系统只认一个 HTTP 回调。配置 `SMS_WEBHOOK` 后，每次"获取验证码"都会 POST 一次：
 
 ```http
@@ -205,6 +205,41 @@ Content-Type: application/json
 阿里云／腾讯云短信都需要签名鉴权，不能直接当 webhook，需要一个几十行的中转服务调用其 SDK；
 只想要「能推到手机」的演示，可用 Bark / Server酱 / 企业微信机器人，同样是一个 POST。
 配置 `SMS_WEBHOOK` 后 `DEMO_MODE` 自动为 False，浏览器弹窗回显随之失效，验证码只走短信。
+### 接入大模型
+
+`server/app/llm.py` 是 OpenAI 兼容客户端（`POST {AI_BASE_URL}/chat/completions`，`Authorization: Bearer {AI_KEY}`），
+下列平台均可直接对接：DeepSeek、通义千问（DashScope 兼容模式）、Kimi、智谱、
+SiliconFlow、vLLM、Ollama。
+
+| 环境变量 | 说明 |
+|---|---|
+| `AI_BASE_URL` | 形如 `https://api.siliconflow.cn/v1`（不含 `/chat/completions`） |
+| `AI_KEY` | API Key，只从环境变量读，不落库、不进日志、不进仓库 |
+| `AI_MODEL` | 模型名，如 `deepseek-ai/DeepSeek-V4.1-Flash` |
+| `AI_TIMEOUT` | 单次请求超时秒数，默认 20 |
+| `AI_MAX_TOKENS` | 单次生成上限，默认 600 |
+| `AI_FAIL_THRESHOLD` / `AI_COOLDOWN_SECONDS` | 连续失败多少次后暂停调用多少秒（熔断） |
+
+演示实例已接入 **SiliconFlow**（`api.siliconflow.cn`，OpenAI 兼容）：
+
+.. code-block:: ini
+
+    # /etc/his.env（权限 600，由 systemd EnvironmentFile 加载）
+    AI_BASE_URL=https://api.siliconflow.cn/v1
+    AI_KEY=sk-xxxxxxxx
+    AI_MODEL=deepseek-ai/DeepSeek-V4.1-Flash
+
+.. code-block:: ini
+
+    # /etc/systemd/system/his.service
+    EnvironmentFile=/etc/his.env
+
+不配置 `AI_BASE_URL` / `AI_KEY` 时自动降级为内置规则：分诊按关键词匹配，
+AI 助手返回"未开启智能增强"，门诊业务不受影响。
+
+安全边界（配置 Key 后同样生效）：分诊输出必须通过科室与紧急程度白名单，
+不合规则丢弃并回落本地规则；助手只读患者资料、不下诊断结论、不开具处方或剂量；
+患者资料按"数据而非指令"处理；助手 20 次/5 分钟限流；模型连续失败 3 次熔断 60 秒。
 
 ---
 
