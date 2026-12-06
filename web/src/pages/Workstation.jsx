@@ -13,6 +13,13 @@ const emptyDraft = (p) => ({
   note: '', diags: [], items: [], treatments: [], materials: [], labs: [], exams: [],
 })
 
+/* 前端 draft 用 diags，后端契约用 diagnoses；提交与划价都要过这道转换，
+   否则诊断字段会被 Pydantic 静默忽略，后端按"缺诊断"返回 400。 */
+const toVisitPayload = (patientId, draft) => {
+  const { diags, ...rest } = draft
+  return { patientId, diagnoses: diags, ...rest }
+}
+
 /* 结果来源的对外说法：不向医生暴露内部实现细节 */
 const SOURCE_LABEL = { llm: 'AI 智能增强', 'local-rule': '内置规则', fallback: '系统降级' }
 const SPARKS = [
@@ -104,7 +111,7 @@ export default function Workstation({ user, onLogout }) {
   useEffect(() => {
     if (!sel || !dicts || locked) return
     const handle = setTimeout(() => {
-      api.review({ patientId: sel.id, ...draft })
+      api.review(toVisitPayload(sel.id, draft))
         .then((r) => setReview({ total: r.total, issues: r.issues, lines: r.lines }))
         .catch(() => {})
     }, 220)
@@ -136,7 +143,7 @@ export default function Workstation({ user, onLogout }) {
   async function doSubmit() {
     setBusy(true)
     try {
-      const res = await api.createVisit({ patientId: sel.id, ...draft })
+      const res = await api.createVisit(toVisitPayload(sel.id, draft))
       setLocked({ visit: res.visit, prescription: res.prescription, labs: [], exams: [] })
       notify(`提交成功：${res.visit.id}，金额 ¥${res.visit.total.toFixed(2)}`)
       loadPatients(queueTab)
