@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from .config import IS_PROD
 from .demo_data import DEPT_DOCTORS, DEPT_PATIENTS, DEMO_DOCTOR_PASSWORD
+from .masking import ID_PREFIX, id_tail, mask_id
 from .models import Drug, Exam, LabOrder, Material, Patient, Template, Treatment, User, Visit
 from .security import hash_password, verify_password
 
@@ -49,6 +50,31 @@ def next_user_id(db: Session, taken: set[str] | None = None) -> str:
     while f"U{nxt:03d}" in used:
         nxt += 1
     return f"U{nxt:03d}"
+
+
+def normalize_id_masks(db: Session) -> int:
+    """把存量身份证脱敏串统一成「前 6 位 + .... + 后 4 位」格式。
+
+    旧数据用的是 `430102********1037`（星号），新规范是 `110101....1234`（点号）。
+    只重写脱敏串，不动后四位，也不存完整证件号。返回被修正的条数。
+    """
+    fixed = 0
+    for p in db.query(Patient).all():
+        current = p.id_masked or ""
+        if not current:
+            continue
+        tail = p.id_tail or id_tail(current)
+        if not tail:
+            continue
+        target = mask_id(ID_PREFIX + tail)
+        if current != target:
+            p.id_masked = target
+            fixed += 1
+    if fixed:
+        db.commit()
+        log_msg = f"[seed] 归一 {fixed} 条身份证脱敏格式为 {ID_PREFIX}....xxxx"
+        print(log_msg)
+    return fixed
 
 
 def seed_dept_doctors(db: Session) -> list[str]:
@@ -101,7 +127,7 @@ def seed_dept_patients(db: Session) -> int:
             continue
         db.add(Patient(
             id=pid, mrn=f"M{pid[1:]}", card=f"C{pid[1:]}", name=name, sex=sex, age=age,
-            phone=f"138****{tail}", id_masked=f"430102********{tail}", id_tail=tail,
+            phone=f"138****{tail}", id_masked=mask_id(ID_PREFIX + tail), id_tail=tail,
             ins=ins, allergy=allergy, status=status, dept=dept, doctor=doctor,
             complaint=complaint, present=present, past=past, exam=exam,
             temp=temp, pulse=pulse, bp=bp,
@@ -194,7 +220,7 @@ def seed(db: Session) -> None:
         ]
         db.add_all([
             Patient(id=r[0], mrn=r[1], card=r[2], name=r[3], sex=r[4], age=r[5], phone=r[6],
-                    id_masked="430102********" + r[7], id_tail=r[7], ins=r[8], allergy=r[9],
+                    id_masked=mask_id(ID_PREFIX + r[7]), id_tail=r[7], ins=r[8], allergy=r[9],
                     status=r[10], dept=r[11], doctor=r[12], complaint=r[13], present=r[14],
                     past=r[15], exam=r[16], temp=r[17], pulse=r[18], bp=r[19])
             for r in rows
@@ -241,5 +267,6 @@ def seed(db: Session) -> None:
     # 各科室医生账号与患者（幂等补齐，演示用）
     seed_dept_doctors(db)
     seed_dept_patients(db)
+    normalize_id_masks(db)
 
     db.commit()

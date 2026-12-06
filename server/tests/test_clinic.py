@@ -38,7 +38,11 @@ def test_patients_and_masked_id(client, doctor):
     r = client.get("/api/patients", headers=doctor)
     assert r.status_code == 200
     p = next(x for x in r.json() if x["id"] == "P202611001")
-    assert p["idMasked"].startswith("430102********")
+    # 脱敏格式：前 6 位 + .... + 后 4 位
+    assert p["idMasked"] == "110101....1037"
+    assert p["idMasked"].startswith("110101")
+    assert p["idMasked"].endswith(p["idTail"])
+    assert "*" not in p["idMasked"]
     assert "phone" in p and "*" in p["phone"]
 
 

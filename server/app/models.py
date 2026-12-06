@@ -33,7 +33,7 @@ class Patient(Base):
     sex = Column(String(8), default="")
     age = Column(Integer, default=0)
     phone = Column(String(32), default="")
-    id_masked = Column(String(32), default="")          # 430102********1234
+    id_masked = Column(String(32), default="")          # 110101....1234（只存脱敏值）
     id_tail = Column(String(4), default="")
     ins = Column(String(32), default="自费")
     allergy = Column(String(64), default="")
