@@ -46,6 +46,7 @@ export default function Workstation({ user, onLogout }) {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
   const [kpi, setKpi] = useState(null)
+  const [liveStock, setLiveStock] = useState({})
   const [clock, setClock] = useState(() => new Date())
   const searchRef = useRef('')
 
@@ -454,7 +455,15 @@ export default function Workstation({ user, onLogout }) {
       {/* ---------------- 弹层 ---------------- */}
       {modal?.type === 'drug' && (
         <Modal title="选择药品（药品字典）" width={640} onClose={() => setModal(null)}>
-          <DrugPicker dicts={dicts} onPick={(d) => {
+          <DrugPicker dicts={dicts} draft={draft} sel={sel} onStock={setLiveStock} onPick={(d) => {
+            const live = liveStock[d.code]
+            const base = live !== undefined ? live : (d.stock || 0)
+            const used = draft.items.filter((i) => i.code === d.code).reduce((s, i) => s + (i.qty || 0), 0)
+            const remain = base - used
+            if (remain <= 0) {
+              notify(`${d.name} 库存不足（库存 ${base}，本单已占 ${used}），请先作废原处方或调整用量`, 'warn')
+              return
+            }
             patch({ items: [...draft.items, { code: d.code, qty: 1, days: 3, freq: 'bid', dosePer: d.maxDose ? Number((d.maxDose / 2).toFixed(2)) : 1, usage: d.usage }] })
             setModal(null)
           }} />
@@ -854,21 +863,58 @@ function LockedCard({ locked, patient, onPrint, onVoid, isDoctor }) {
   )
 }
 
-function DrugPicker({ dicts, onPick }) {
+function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
   const [q, setQ] = useState('')
+  // 库存是服务端实时数据：字典是打开工作台时取的快照，开方后不会自动更新，
+  // 这里每次打开选药弹窗都重新拉一次，并结合草稿里已开的量算出「剩余可开」。
+  const [stockMap, setStockMap] = useState(null)
+  useEffect(() => {
+    let alive = true
+    api.dicts().then((d) => {
+      if (!alive) return
+      const map = {}
+      ;(d.drugs || []).forEach((x) => { map[x.code] = x.stock })
+      setStockMap(map)
+      onStock && onStock(map)
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [onStock])
+
+  const usedMap = useMemo(() => {
+    const m = {}
+    ;(draft?.items || []).forEach((i) => { m[i.code] = (m[i.code] || 0) + (i.qty || 0) })
+    return m
+  }, [draft])
+
   const rows = dicts.drugs.filter((d) => !q || (d.name + d.generic + d.code + (d.trade || '')).toLowerCase().includes(q.toLowerCase()))
+  const liveOf = (d) => (stockMap && stockMap[d.code] !== undefined ? stockMap[d.code] : d.stock)
+
   return (
     <div>
       <input className="input" placeholder="输入药品名 / 别名 / 编码…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      {sel && <div className="tiny muted" style={{ marginTop: 6 }}>
+        当前患者 {sel.name}　本单已开：{Object.keys(usedMap).length} 种
+      </div>}
       <div className="pick-list" style={{ marginTop: 10 }}>
-        {rows.map((d) => (
-          <button key={d.code} className="pick" onClick={() => onPick(d)}>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span className="nm">{d.name} <span className="tag">{d.form}</span>{d.ins === '甲' && <span className="tag tag-ok">甲类</span>}</span>
-              <span className="sub" style={{ display: 'block' }}>{d.spec} · ¥{d.price.toFixed(2)} · 库存 {d.stock}</span>
-            </span>
-          </button>
-        ))}
+        {rows.map((d) => {
+          const stock = liveOf(d)
+          const used = usedMap[d.code] || 0
+          const remain = stock - used
+          const short = remain <= 0
+          return (
+            <button key={d.code} className="pick" onClick={() => onPick(d)}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="nm">{d.name} <span className="tag">{d.form}</span>{d.ins === '甲' && <span className="tag tag-ok">甲类</span>}</span>
+                <span className="sub" style={{ display: 'block' }}>
+                  {d.spec} · ¥{d.price.toFixed(2)} ·
+                  <span className={short ? 'stock-out' : remain <= 5 ? 'stock-low' : 'stock-ok'}>
+                    库存 {stock}{used ? `（本单已占 ${used}）` : ''}，剩余可开 {Math.max(0, remain)}
+                  </span>
+                </span>
+              </span>
+            </button>
+          )
+        })}
         {rows.length === 0 && <div className="empty">无匹配药品</div>}
       </div>
     </div>

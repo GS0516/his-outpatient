@@ -912,3 +912,8 @@ body {
 @media (max-width: 620px) {
   .demo-grid--dept { grid-template-columns: 1fr; max-height: 180px; }
 }
+
+/* 选药弹窗：库存余量提示（绿=充足 / 橙=偏低 / 红=不可开） */
+.stock-ok { color: #0b7d5e; }
+.stock-low { color: #a56500; font-weight: 600; }
+.stock-out { color: #bc3b48; font-weight: 600; }
