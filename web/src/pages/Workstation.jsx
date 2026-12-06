@@ -1196,7 +1196,7 @@ function AssistantModal({ onClose, notify, sel }) {
 
 
 const USER_DEPTS = ['内科', '心血管内科', '神经内科', '消化内科', '呼吸内科', '外科', '骨科',
-  '儿科', '妇产科', '皮肤科', '眼科', '耳鼻喉科', '信息科']
+  '儿科', '妇产科', '皮肤科', '眼科', '耳鼻喉科']
 const ROLE_LABEL = { doctor: '医生', admin: '管理员' }
 const EMPTY_USER = { username: '', name: '', role: 'doctor', dept: '内科', title: '', phone: '', password: '' }
 const EMPTY_EDIT = { name: '', role: 'doctor', dept: '内科', title: '', phone: '' }

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from .. import sms
 from ..db import get_db
+from ..demo_data import NON_CLINICAL_DEPTS
 from ..models import AuditLog, Drug, User
 from ..schemas import PasswordResetIn, UserIn, UserPatchIn
 from ..security import audit, hash_password, password_problem, random_password, require_roles
@@ -154,9 +155,14 @@ def create_user(payload: UserIn, request: Request,
     if problem:
         raise HTTPException(status_code=400, detail=problem)
 
+    dept = payload.dept.strip()
+    if payload.role == "doctor" and dept in NON_CLINICAL_DEPTS:
+        raise HTTPException(status_code=400,
+                            detail=f"「{dept}」是非临床科室，不设医生账号")
+
     new_user = User(
         id=next_user_id(db), username=username, name=payload.name.strip(), role=payload.role,
-        dept=payload.dept.strip(), title=payload.title.strip(), phone=check_phone(payload.phone),
+        dept=dept, title=payload.title.strip(), phone=check_phone(payload.phone),
         password_hash=hash_password(raw_password), active=True,
     )
     db.add(new_user)
