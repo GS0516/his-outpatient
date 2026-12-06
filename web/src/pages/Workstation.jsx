@@ -254,8 +254,7 @@ export default function Workstation({ user, onLogout }) {
         </div>
         <nav className="side-nav">
           <button className="nav-item on"><span>▤</span><span className="label">门诊医生工作站</span></button>
-          <button className="nav-item" onClick={() => setModal({ type: 'triage' })}><span>✚</span><span className="label">智能分诊助手</span></button>
-          <button className="nav-item" onClick={() => setModal({ type: 'assistant' })}><span>✧</span><span className="label">AI 病历助手</span></button>
+          <button className="nav-item" onClick={() => setModal({ type: 'assistant' })}><span>✧</span><span className="label">AI 助手</span></button>
           {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'users' })}><span>◉</span><span className="label">账号发放</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => openAudit()}><span>▦</span><span className="label">审计日志</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'import' })}><span>⇪</span><span className="label">药品批量导入</span></button>}
@@ -291,7 +290,7 @@ export default function Workstation({ user, onLogout }) {
             </div>
             <div className="flex gap8">
               <button className="btn btn-sm" onClick={() => loadPatients(queueTab)}>刷新队列</button>
-              <button className="btn btn-sm" onClick={() => setModal({ type: 'triage' })}>智能分诊</button>
+              <button className="btn btn-sm" onClick={() => setModal({ type: 'assistant' })}>AI 助手</button>
             </div>
           </div>
 
@@ -514,7 +513,6 @@ export default function Workstation({ user, onLogout }) {
       {modal?.type === 'audit' && <AuditModal onClose={() => setModal(null)} />}
       {modal?.type === 'users' && <UsersModal onClose={() => setModal(null)} notify={notify} me={user} />}
       {modal?.type === 'import' && <ImportModal onClose={() => setModal(null)} notify={notify} />}
-      {modal?.type === 'triage' && <TriageModal onClose={() => setModal(null)} notify={notify} />}
       {modal?.type === 'assistant' && <AssistantModal onClose={() => setModal(null)} notify={notify} sel={sel} />}
 
       {toast && (
@@ -1046,48 +1044,6 @@ function ImportModal({ onClose, notify }) {
   )
 }
 
-function TriageModal({ onClose, notify }) {
-  const [text, setText] = useState('')
-  const [result, setResult] = useState(null)
-  const [busy, setBusy] = useState(false)
-  async function run() {
-    if (!text.trim()) return notify('请先描述症状', 'warn')
-    setBusy(true)
-    try { setResult(await api.triage(text)) } catch (e) { notify(e.message, 'danger') } finally { setBusy(false) }
-  }
-  return (
-    <Modal title="智能分诊助手（AI 辅助）" width={620} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>关闭</button><button className="btn btn-primary" disabled={busy} onClick={run}>{busy ? '分诊中…' : '开始分诊'}</button></>}>
-      <div className="alert alert-warn"><b>伦理红线：</b>AI 只能辅助，不能决策。结果仅供参考，需医生确认；本页不做诊断、不开处方。</div>
-      <textarea className="textarea" placeholder="例如：肚子疼、发烧 38.5℃，伴恶心呕吐 2 天" value={text} onChange={(e) => setText(e.target.value)} />
-      <div className="flex gap6" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-        {['肚子疼、发烧', '胸闷心悸、出冷汗', '咳嗽咳痰一周', '小孩发热 39℃'].map((t) => (
-          <button key={t} className="btn btn-xs" onClick={() => setText(t)}>{t}</button>
-        ))}
-      </div>
-      {result && (
-        <div style={{ marginTop: 14 }}>
-          <div className="between">
-            <div><div className="tiny muted">建议科室</div><div style={{ fontSize: 20, fontWeight: 700 }}>{result.dept}</div></div>
-            <span className={'tag ' + (result.urgency === '急诊' ? 'tag-danger' : result.urgency === '尽快' ? 'tag-warn' : 'tag-ok')}>紧急程度：{result.urgency}</span>
-          </div>
-          <p className="small ink2" style={{ marginTop: 10, lineHeight: 1.8 }}>{result.notes}</p>
-          {result.reasons && result.reasons.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div className="tiny muted">判断依据</div>
-              <ul className="small ink2" style={{ margin: '4px 0 0 18px', lineHeight: 1.8 }}>
-                {result.reasons.map((r, i) => <li key={i}>{r}</li>)}
-              </ul>
-            </div>
-          )}
-          <div className="alert alert-warn" style={{ marginTop: 10 }}>{result.disclaimer}</div>
-          <div className="tiny muted">结果来源：{SOURCE_LABEL[result.source] || '内置规则'}{result.source === 'fallback' ? '（AI 暂不可用，已自动降级）' : ''}</div>
-        </div>
-      )}
-    </Modal>
-  )
-}
-
 const ASSIST_QUICK = [
   '当前用药有什么相互作用风险？',
   '结合过敏史，哪些药不能用？',
@@ -1096,10 +1052,12 @@ const ASSIST_QUICK = [
 ]
 
 function AssistantModal({ onClose, notify, sel }) {
+  const [mode, setMode] = useState('case')          // case=问病历  guide=智能导引
   const [text, setText] = useState('')
   const [log, setLog] = useState([])
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState(null)
+  const [guide, setGuide] = useState(null)
   const listRef = useRef(null)
 
   useEffect(() => {
@@ -1127,12 +1085,35 @@ function AssistantModal({ onClose, notify, sel }) {
     }
   }
 
+  async function guideRun() {
+    if (!text.trim()) return notify('请先描述症状', 'warn')
+    setBusy(true)
+    try {
+      setGuide(await api.triage(text))
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <Modal title="AI 病历助手（大模型 · 只读辅助）" width={700} onClose={onClose}
+    <Modal title="AI 助手（大模型 · 只读辅助）" width={700} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>关闭</button>
-        <button className="btn btn-primary" disabled={busy} onClick={() => ask()}>{busy ? '思考中…' : '发送'}</button></>}>
+        {mode === 'case'
+          ? <button className="btn btn-primary" disabled={busy} onClick={() => ask()}>{busy ? '思考中…' : '发送'}</button>
+          : <button className="btn btn-primary" disabled={busy} onClick={guideRun}>{busy ? '分析中…' : '开始导引'}</button>}</>}>
       <div className="alert alert-warn">
         <b>边界：</b>AI 只读患者资料、只做提示，不下诊断结论、不开处方、不给剂量医嘱；所有结论需医生判断。
+      </div>
+
+      <div className="fx-tabs">
+        <button className={'fx-tab' + (mode === 'case' ? ' on' : '')} onClick={() => { setMode('case'); setGuide(null) }}>
+          问病历<span>结合当前患者提问</span>
+        </button>
+        <button className={'fx-tab' + (mode === 'guide' ? ' on' : '')} onClick={() => { setMode('guide'); setLog([]) }}>
+          智能导引<span>按症状推荐科室</span>
+        </button>
       </div>
 
       <div className="flex gap8" style={{ alignItems: 'center', marginBottom: 8 }}>
@@ -1140,32 +1121,75 @@ function AssistantModal({ onClose, notify, sel }) {
           {status === null ? '检测中…' : status.enabled ? `已接入 · ${status.model}` : '未开启智能增强 · 当前为内置规则'}
         </span>
         <span className="tiny muted">
-          {sel ? `上下文：${sel.name}（${sel.sex} ${sel.age} 岁，${sel.dept}）` : '未选择患者：仅按通用医学常识回答'}
+          {mode === 'case'
+            ? (sel ? `上下文：${sel.name}（${sel.sex} ${sel.age} 岁，${sel.dept}）` : '未选择患者：仅按通用医学常识回答')
+            : '导引结果仅供患者就诊参考，科室与紧急程度须经白名单校验'}
         </span>
       </div>
 
-      <div ref={listRef} style={{ maxHeight: 320, overflowY: 'auto', border: '1px solid var(--line-2)', borderRadius: 10, padding: 10, background: '#fbfdff' }}>
-        {log.length === 0 && <div className="tiny muted">问点什么，例如「结合过敏史，哪些药不能用？」</div>}
-        {log.map((m, i) => (
-          <div key={i} style={{ marginBottom: 10 }}>
-            <div className="tiny muted">{m.role === 'q' ? '医生提问' : `AI 回答 · ${SOURCE_LABEL[m.source] || 'AI 智能增强'}`}</div>
-            <div className="small ink2" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.text}</div>
+      {mode === 'case' ? (
+        <>
+          <div ref={listRef} style={{ maxHeight: 300, overflowY: 'auto', border: '1px solid var(--line-2)', borderRadius: 10, padding: 10, background: '#fbfdff' }}>
+            {log.length === 0 && <div className="tiny muted">问点什么，例如「结合过敏史，哪些药不能用？」</div>}
+            {log.map((m, i) => (
+              <div key={i} style={{ marginBottom: 10 }}>
+                <div className="tiny muted">{m.role === 'q' ? '医生提问' : `AI 回答 · ${SOURCE_LABEL[m.source] || 'AI 智能增强'}`}</div>
+                <div className="small ink2" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>{m.text}</div>
+              </div>
+            ))}
+            {busy && <div className="tiny muted">正在请求大模型…</div>}
           </div>
-        ))}
-        {busy && <div className="tiny muted">正在请求大模型…</div>}
-      </div>
 
-      <div className="flex gap6" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-        {ASSIST_QUICK.map((t) => (
-          <button key={t} className="btn btn-xs" disabled={busy} onClick={() => ask(t)}>{t}</button>
-        ))}
-      </div>
+          <div className="flex gap6" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            {ASSIST_QUICK.map((t) => (
+              <button key={t} className="btn btn-xs" disabled={busy} onClick={() => ask(t)}>{t}</button>
+            ))}
+          </div>
 
-      <textarea className="textarea" style={{ marginTop: 8 }} rows={3}
-        placeholder="向 AI 提问，可结合当前选中的患者…（Ctrl+Enter 发送）"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask() } }} />
+          <textarea className="textarea" style={{ marginTop: 8 }} rows={3}
+            placeholder="向 AI 提问，可结合当前选中的患者…（Ctrl+Enter 发送）"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask() } }} />
+        </>
+      ) : (
+        <>
+          <textarea className="textarea" rows={3}
+            placeholder="描述患者症状，例如：肚子疼、发烧 38.5℃，伴恶心呕吐 2 天"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); guideRun() } }} />
+          <div className="flex gap6" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            {['肚子疼、发烧', '胸闷心悸、出冷汗', '咳嗽咳痰一周', '小孩发热 39℃'].map((t) => (
+              <button key={t} className="btn btn-xs" disabled={busy} onClick={() => setText(t)}>{t}</button>
+            ))}
+          </div>
+
+          {guide && (
+            <div style={{ marginTop: 14 }}>
+              <div className="between">
+                <div><div className="tiny muted">建议科室</div><div style={{ fontSize: 20, fontWeight: 700 }}>{guide.dept}</div></div>
+                <span className={'tag ' + (guide.urgency === '急诊' ? 'tag-danger' : guide.urgency === '尽快' ? 'tag-warn' : 'tag-ok')}>
+                  紧急程度：{guide.urgency}
+                </span>
+              </div>
+              <p className="small ink2" style={{ marginTop: 10, lineHeight: 1.8 }}>{guide.notes}</p>
+              {guide.reasons && guide.reasons.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div className="tiny muted">判断依据</div>
+                  <ul className="small ink2" style={{ margin: '4px 0 0 18px', lineHeight: 1.8 }}>
+                    {guide.reasons.map((r, i) => <li key={i}>{r}</li>)}
+                  </ul>
+                </div>
+              )}
+              <div className="alert alert-warn" style={{ marginTop: 10 }}>{guide.disclaimer}</div>
+              <div className="tiny muted">
+                结果来源：{SOURCE_LABEL[guide.source] || '内置规则'}{guide.source === 'fallback' ? '（AI 暂不可用，已自动降级）' : ''}
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </Modal>
   )
 }
