@@ -734,6 +734,8 @@ function HistoryTab({ history, dicts, patient }) {
 
   if (!history) return <div className="empty">加载中…</div>
   const visits = history.visits || []
+  const rxs = (history.prescriptions || []).slice().sort(
+    (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
   return (
     <div>
       <div className="small muted" style={{ marginBottom: 8 }}>历次就诊</div>
@@ -748,6 +750,45 @@ function HistoryTab({ history, dicts, patient }) {
                 <td><span className={'tag ' + (v.status === '已作废' ? 'tag-danger' : 'tag-ok')}>{v.status}</span></td>
               </tr>
             ))}
+          </tbody>
+        </table></div>
+      )}
+
+      <div className="between" style={{ marginBottom: 8 }}>
+        <span className="small muted">历次处方（含已作废）</span>
+        <span className="tiny muted">共 {rxs.length} 张</span>
+      </div>
+      {rxs.length === 0 ? <div className="empty">该患者暂无处方</div> : (
+        <div className="table-wrap"><table className="tbl" style={{ marginBottom: 16 }}>
+          <thead>
+            <tr><th>开方时间</th><th>处方号</th><th>诊断</th><th>药品</th><th>金额</th><th>状态</th><th>作废信息</th></tr>
+          </thead>
+          <tbody>
+            {rxs.map((r) => {
+              const voided = r.status === '已作废'
+              return (
+                <tr key={r.id} style={voided ? { opacity: .62 } : undefined}>
+                  <td className="num tiny">{r.createdAt || '—'}</td>
+                  <td className="mono tiny">{r.id}</td>
+                  <td className="small">{r.diagnosis || '—'}</td>
+                  <td className="small">
+                    {(r.items || []).length
+                      ? r.items.map((i) => `${i.name}×${i.qty}`).join('、')
+                      : '—'}
+                  </td>
+                  <td className="num">¥{(r.total || 0).toFixed(2)}</td>
+                  <td><span className={'tag ' + (voided ? 'tag-danger' : 'tag-warn')}>{r.status}</span></td>
+                  <td className="tiny muted">
+                    {voided ? (
+                      <>
+                        <div>原因：{r.voidReason || '—'}</div>
+                        <div>作废：{r.voidBy || '—'}　{r.voidAt || ''}</div>
+                      </>
+                    ) : '—'}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table></div>
       )}

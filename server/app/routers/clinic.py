@@ -80,7 +80,8 @@ def rx_dict(r: Prescription) -> dict:
     return {
         "id": r.id, "visitId": r.visit_id, "patientId": r.patient_id, "patient": r.patient_name,
         "doctor": r.doctor, "diagnosis": r.diagnosis, "total": r.total, "status": r.status,
-        "voidReason": r.void_reason, "createdAt": r.created_at,
+        "voidReason": r.void_reason, "voidBy": r.void_by, "voidAt": r.void_at,
+        "createdAt": r.created_at,
         "items": [{"code": i.code, "name": i.name, "spec": i.spec, "qty": i.qty,
                    "price": i.price, "amount": i.amount, "usage": i.usage} for i in r.items],
     }
