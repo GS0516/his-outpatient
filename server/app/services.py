@@ -23,6 +23,41 @@ MAX_QTY = 999          # 单行数量上限：避免 qty 取值把合计推到�
 MAX_LINES = 150        # 单张处方明细行上限
 
 
+def check_stock(db: Session, lines: list[dict]) -> list[dict]:
+    """校验药品库存是否够用（提交处方时调用）。
+
+    返回不足明细 [{code, name, need, stock}]，空列表表示全部满足。
+    库存是药房的账（第十章），这里只做开方前的余量校验，避免开出超卖处方。
+    """
+    short: list[dict] = []
+    for l in lines:
+        if l.get("kind") != "drug":
+            continue
+        drug = db.get(Drug, l.get("code"))
+        if drug is None:
+            continue
+        need = int(l.get("qty") or 0)
+        if need > (drug.stock or 0):
+            short.append({"code": drug.code, "name": drug.generic, "need": need, "stock": drug.stock or 0})
+    return short
+
+
+def apply_stock(db: Session, lines: list[dict], sign: int = -1) -> None:
+    """扣减（sign=-1）或回补（sign=+1）药品库存。
+
+    只在「待收费」阶段占用——药房实际发药属于第十章，本系统按开方占用、
+    作废回退，保证同张处方不会重复扣减。
+    """
+    for l in lines:
+        if l.get("kind") != "drug":
+            continue
+        drug = db.get(Drug, l.get("code"))
+        if drug is None:
+            continue
+        qty = int(l.get("qty") or 0) * sign
+        drug.stock = max(0, (drug.stock or 0) + qty)
+
+
 def price_entries(db: Session, entries) -> tuple[list[dict], float, list[dict]]:
     """entries: [{kind, code, qty, usage}]；返回 (明细行, 合计, 错误)。忽略任何前端传入的价格。
 

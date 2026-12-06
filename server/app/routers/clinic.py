@@ -12,7 +12,8 @@ from ..db import get_db
 from ..models import Drug, Exam, LabOrder, Material, Patient, Prescription, RxItem, Template, Treatment, User, Visit
 from ..schemas import ItemIn, TemplateIn, VisitIn, VoidIn
 from ..security import audit, get_current_user, require_roles
-from ..services import diagnosis_text, money, price_entries, review
+from ..services import (apply_stock, check_stock, diagnosis_text, money, price_entries,
+                        review)
 
 router = APIRouter(prefix="/api", tags=["clinic"])
 
@@ -206,6 +207,12 @@ def create_visit(payload: VisitIn, request: Request,
     if errors:
         raise HTTPException(status_code=400, detail="明细有误：" + "；".join(e["reason"] for e in errors))
 
+    # 库存余量校验：避免开出超卖处方（药房发药属第十章，这里只做开方前校验）
+    short = check_stock(db, lines)
+    if short:
+        detail = "；".join(f"{s['name']} 需 {s['need']}、仅剩 {s['stock']}" for s in short)
+        raise HTTPException(status_code=409, detail=f"库存不足：{detail}")
+
     stamp = datetime.now()
     suffix = new_suffix()
     visit_id = "V" + suffix
@@ -243,6 +250,8 @@ def create_visit(payload: VisitIn, request: Request,
                         item=e.item, part=e.part, status="待检查", created_at=stamp.strftime("%Y-%m-%d %H:%M")))
 
         patient.status = "已完成"
+        # 占用药品库存（待收费阶段占用，作废时回退）
+        apply_stock(db, lines, sign=-1)
         audit(db, user, "提交门诊病历与处方", "visit", visit_id,
               f"{diag}；明细 {len(lines)} 项，合计 {total}；检验 {len(payload.labs)}、检查 {len(payload.exams)}",
               request)
@@ -276,6 +285,10 @@ def void_prescription(rx_id: str, payload: VoidIn, request: Request,
     rx.void_at = datetime.now().strftime("%Y-%m-%d %H:%M")
     db.flush()          # 先把状态落库，下面的统计才不会把本张算作「待收费」
 
+    # 回退库存：作废等于这张处方从未占用药品
+    drug_lines = [{"kind": "drug", "code": i.code, "qty": i.qty} for i in rx.items]
+    apply_stock(db, drug_lines, sign=+1)
+
     # 处方作废后，把患者退回候诊队列，医生才能重新接诊开方（规范第三条第 5 款：
     # 一经确认不得更改，同时提供作废功能；作废即解锁）。
     patient = db.get(Patient, rx.patient_id)
@@ -289,12 +302,30 @@ def void_prescription(rx_id: str, payload: VoidIn, request: Request,
             patient.status = "待诊"
             reopened = True
 
+    # 同步作废本次就诊记录：处方作废后，原病历不应继续以「已提交」留在历史里，
+    # 否则患者会被卡在「已完成」而无法重新接诊。
+    visit = db.get(Visit, rx.visit_id) if rx.visit_id else None
+    visit_voided = False
+    if visit and visit.status == "已提交":
+        visit.status = "已作废"
+        visit_voided = True
+
+    # 该患者若无「已提交」的就诊记录，说明这次门诊已整体作废
+    if patient and patient.status == "已完成":
+        active = db.query(Visit).filter(
+            Visit.patient_id == patient.id, Visit.status == "已提交").count()
+        if active == 0:
+            patient.status = "待诊"
+            reopened = True
+
     audit(db, user, "作废处方", "prescription", rx.id,
-          f"{rx.void_reason}；患者状态{'退回待诊' if reopened else '保持已完成'}", request)
+          f"{rx.void_reason}；就诊{'同步作废' if visit_voided else '未动'}；"
+          f"患者状态{'退回待诊' if reopened else '保持已完成'}", request)
     db.commit()
     result = rx_dict(rx)
     result["patientStatus"] = patient.status if patient else ""
     result["reopened"] = reopened
+    result["visitVoided"] = visit_voided
     return result
 
 

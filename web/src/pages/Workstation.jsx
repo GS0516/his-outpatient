@@ -91,7 +91,7 @@ export default function Workstation({ user, onLogout }) {
     if (sel.status === '已完成') {
       api.history(sel.id).then((h) => {
         setHistory(h)
-        const last = h.visits[0]
+        const last = h.visits.find((v) => v.status !== '已作废') || h.visits[0]
         if (last) {
           const rx = h.prescriptions.find((r) => r.visitId === last.id) || null
           // 处方已作废 → 不锁定，允许医生重新开方；仅「待收费」的处方才锁定
@@ -742,10 +742,10 @@ function HistoryTab({ history, dicts, patient }) {
           <thead><tr><th>日期</th><th>科室</th><th>诊断</th><th>费用</th><th>状态</th></tr></thead>
           <tbody>
             {visits.map((v) => (
-              <tr key={v.id}>
+              <tr key={v.id} style={v.status === '已作废' ? { opacity: .6 } : undefined}>
                 <td className="num">{v.date}</td><td>{v.dept}</td>
                 <td>{v.diagnosis}</td><td className="num">¥{v.total.toFixed(2)}</td>
-                <td><span className="tag tag-ok">{v.status}</span></td>
+                <td><span className={'tag ' + (v.status === '已作废' ? 'tag-danger' : 'tag-ok')}>{v.status}</span></td>
               </tr>
             ))}
           </tbody>
