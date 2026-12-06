@@ -19,6 +19,7 @@ class User(Base):
     role = Column(String(16), nullable=False)          # doctor / admin
     dept = Column(String(64), default="")
     title = Column(String(64), default="")
+    level = Column(String(16), default="")                 # 权限等级；留空表示按职称推导
     phone = Column(String(20), default="")             # 绑定手机号，用于口令重置验证
     password_hash = Column(String(255), nullable=False)
     active = Column(Boolean, default=True)
@@ -164,6 +165,30 @@ class Exam(Base):
     report = Column(Text, default="")
     conclusion = Column(Text, default="")
     created_at = Column(String(32), default="")
+
+
+class Surgery(Base):
+    """手术申请（规范第三条第 2 款：支持……手术等诊疗活动；第 11 款：传送手术信息）。"""
+    __tablename__ = "surgeries"
+    id = Column(String(32), primary_key=True)
+    patient_id = Column(String(32), ForeignKey("patients.id"), index=True)
+    patient_name = Column(String(64), default="")
+    visit_id = Column(String(32), ForeignKey("visits.id"), index=True)
+    dept = Column(String(64), default="")              # 申请科室
+    name = Column(String(64), default="")             # 拟施手术名称
+    kind = Column(String(32), default="")             # 手术类别：一般/择期/急诊/微创
+    part = Column(String(64), default="")             # 手术部位
+    preop = Column(Text, default="")                  # 术前诊断
+    indication = Column(Text, default="")              # 手术指征
+    plan = Column(Text, default="")                   # 拟施手术方式
+    anes = Column(String(32), default="")             # 拟麻醉方式
+    elective = Column(Boolean, default=True)          # 是否择期
+    status = Column(String(16), default="待排班")      # 待排班 / 已安排 / 已取消
+    doctor = Column(String(64), default="")           # 申请医生
+    created_at = Column(String(32), default="")
+    cancel_reason = Column(Text, default="")
+    canceled_by = Column(String(64), default="")
+    canceled_at = Column(String(32), default="")
 
 
 class Admission(Base):

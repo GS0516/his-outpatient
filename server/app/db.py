@@ -26,7 +26,10 @@ class Base(DeclarativeBase):
 # 轻量迁移：只做 add column，避免为了加字段重建库。
 # 新增列时在这里登记，启动时自动补齐；表不存在时（首次建库）直接跳过。
 COLUMN_MIGRATIONS: dict[str, dict[str, str]] = {
-    "users": {"phone": "VARCHAR(20) DEFAULT ''"},
+    "users": {
+        "phone": "VARCHAR(20) DEFAULT ''",
+        "level": "VARCHAR(16) DEFAULT ''",     # 留空表示按职称推导
+    },
     "admissions": {
         "visit_id": "VARCHAR(32) DEFAULT ''",
         "from_dept": "VARCHAR(64) DEFAULT ''",
@@ -36,6 +39,20 @@ COLUMN_MIGRATIONS: dict[str, dict[str, str]] = {
         "reason": "TEXT DEFAULT ''",
         "diagnosis": "TEXT DEFAULT ''",
         "urgent": "BOOLEAN DEFAULT 0",
+        "doctor": "VARCHAR(64) DEFAULT ''",
+        "cancel_reason": "TEXT DEFAULT ''",
+        "canceled_by": "VARCHAR(64) DEFAULT ''",
+        "canceled_at": "VARCHAR(32) DEFAULT ''",
+    },
+    "surgeries": {
+        "visit_id": "VARCHAR(32) DEFAULT ''",
+        "kind": "VARCHAR(32) DEFAULT ''",
+        "part": "VARCHAR(64) DEFAULT ''",
+        "preop": "TEXT DEFAULT ''",
+        "indication": "TEXT DEFAULT ''",
+        "plan": "TEXT DEFAULT ''",
+        "anes": "VARCHAR(32) DEFAULT ''",
+        "elective": "BOOLEAN DEFAULT 1",
         "doctor": "VARCHAR(64) DEFAULT ''",
         "cancel_reason": "TEXT DEFAULT ''",
         "canceled_by": "VARCHAR(64) DEFAULT ''",
@@ -58,6 +75,23 @@ def migrate() -> None:
             for name, ddl in missing.items():
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
                 log.warning("迁移：%s 表补充字段 %s", table, name)
+
+    # 存量账号的权限等级按职称回填（留空表示按职称推导）
+    if "users" in tables and "level" in {c["name"] for c in insp.get_columns("users")}:
+        with engine.begin() as conn:
+            rows = conn.execute(text(
+                "SELECT id, title, level FROM users WHERE COALESCE(level,'') = ''")).fetchall()
+            for uid, title, _lv in rows:
+                level = ""
+                for name in ("主任医师", "副主任医师", "主治医师", "住院医师"):
+                    if name in (title or ""):
+                        level = name
+                        break
+                if level:
+                    conn.execute(text("UPDATE users SET level=:lv WHERE id=:id"),
+                                {"lv": level, "id": uid})
+            if rows:
+                log.warning("迁移：按职称回填 %d 个账号的权限等级", len(rows))
 
 
 def get_db():

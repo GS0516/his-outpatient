@@ -7,13 +7,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..catalog import EXAM_ITEMS, ICD, LAB_ITEMS
+from ..catalog import EXAM_ITEMS, ICD, INTERACTIONS, LAB_ITEMS
 from ..db import get_db
 from ..demo_data import NON_CLINICAL_DEPTS
 from ..models import (Admission, Drug, Exam, LabOrder, Material, Patient, Prescription,
-                         RxItem, Template, Treatment, User, Visit)
-from ..schemas import AdmissionCancelIn, AdmissionIn, ItemIn, TemplateIn, VisitIn, VoidIn
-from ..security import audit, get_current_user, require_roles
+                         RxItem, Surgery, Template, Treatment, User, Visit)
+from ..schemas import (AdmissionCancelIn, AdmissionIn, ItemIn, SurgeryCancelIn,
+                         SurgeryIn, TemplateIn, VisitIn, VoidIn)
+from ..security import (audit, doctor_level, get_current_user, require_level,
+                         require_roles)
 from ..services import (apply_stock, check_stock, diagnosis_text, money, price_entries,
                         review)
 
@@ -417,7 +419,7 @@ def list_admissions(patient_id: str | None = None, limit: int = 100,
 
 @router.post("/admissions", status_code=201)
 def create_admission(payload: AdmissionIn, request: Request,
-                     user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+                     user: User = Depends(require_level("主治医师")), db: Session = Depends(get_db)):
     """提交收入院申请。
 
     规范第三条第 2 款支持收入院诊疗活动、第 11 款要求传送收住院信息，
@@ -489,3 +491,129 @@ def admit_patient(aid: str, request: Request,
     db.commit()
     db.refresh(adm)
     return admission_dict(adm)
+
+# ---------------------------------------------------------------- 手术申请
+SURGERY_KINDS = ["一般手术", "择期手术", "急诊手术", "微创手术"]
+ANES_KINDS = ["局麻", "全麻", "椎管内麻醉", "硬膜外麻醉", "表面麻醉"]
+
+
+def surgery_dict(s: Surgery) -> dict:
+    return {
+        "id": s.id, "patientId": s.patient_id, "patient": s.patient_name,
+        "visitId": s.visit_id, "dept": s.dept, "name": s.name, "kind": s.kind,
+        "part": s.part, "preop": s.preop, "indication": s.indication, "plan": s.plan,
+        "anes": s.anes, "elective": bool(s.elective), "status": s.status,
+        "doctor": s.doctor, "createdAt": s.created_at,
+        "cancelReason": s.cancel_reason, "canceledBy": s.canceled_by, "canceledAt": s.canceled_at,
+    }
+
+
+@router.get("/surgeries")
+def list_surgeries(patient_id: str | None = None, limit: int = 100,
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    q = db.query(Surgery)
+    if patient_id:
+        accessible_patient(db, user, patient_id)
+        q = q.filter(Surgery.patient_id == patient_id)
+    else:
+        ids = [row[0] for row in scoped_patients(db, user).with_entities(Patient.id).all()]
+        q = q.filter(Surgery.patient_id.in_(ids)) if ids else q.filter(False)
+    return [surgery_dict(s) for s in
+            q.order_by(Surgery.id.desc()).limit(max(1, min(limit, 500))).all()]
+
+
+@router.post("/surgeries", status_code=201)
+def create_surgery(payload: SurgeryIn, request: Request,
+                   user: User = Depends(require_level("主治医师")), db: Session = Depends(get_db)):
+    """提交手术申请（规范第三条第 2 款支持手术诊疗活动、第 11 款传送手术信息）。"""
+    patient = accessible_patient(db, user, payload.patient_id)
+    visit = (db.query(Visit)
+             .filter(Visit.patient_id == patient.id, Visit.status == "已提交")
+             .order_by(Visit.id.desc()).first())
+
+    stamp = datetime.now()
+    sg = Surgery(
+        id="SG" + new_suffix(), patient_id=patient.id, patient_name=patient.name,
+        visit_id=visit.id if visit else "", dept=user.dept or patient.dept,
+        name=payload.name.strip(), kind=payload.kind.strip(), part=payload.part.strip(),
+        preop=payload.preop.strip(), indication=payload.indication.strip(),
+        plan=payload.plan.strip(), anes=payload.anes.strip(),
+        elective=bool(payload.elective), status="待排班", doctor=user.name,
+        created_at=stamp.strftime("%Y-%m-%d %H:%M"),
+    )
+    db.add(sg)
+    audit(db, user, "提交手术申请", "surgery", sg.id,
+          f"{patient.name} · {sg.name}（{sg.part or '未填部位'}）"
+          f"{' · 急诊' if not sg.elective else ''}；指征：{sg.indication[:50]}", request)
+    db.commit()
+    db.refresh(sg)
+    return surgery_dict(sg)
+
+
+@router.post("/surgeries/{sid}/cancel")
+def cancel_surgery(sid: str, payload: SurgeryCancelIn, request: Request,
+                   user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """取消手术申请（须留原因与操作人）。"""
+    sg = db.get(Surgery, sid)
+    if not sg:
+        raise HTTPException(status_code=404, detail="手术申请不存在")
+    accessible_patient(db, user, sg.patient_id)
+    if sg.status != "待排班":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许取消：{sg.status}")
+    sg.status = "已取消"
+    sg.cancel_reason = payload.reason or "未填写原因"
+    sg.canceled_by = user.name
+    sg.canceled_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    audit(db, user, "取消手术申请", "surgery", sg.id, f"{sg.patient_name} · {sg.cancel_reason}", request)
+    db.commit()
+    db.refresh(sg)
+    return surgery_dict(sg)
+
+
+@router.post("/surgeries/{sid}/schedule")
+def schedule_surgery(sid: str, request: Request,
+                     user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """标记手术已排班（由医生确认已递交手术室）。"""
+    sg = db.get(Surgery, sid)
+    if not sg:
+        raise HTTPException(status_code=404, detail="手术申请不存在")
+    accessible_patient(db, user, sg.patient_id)
+    if sg.status != "待排班":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许排班：{sg.status}")
+    sg.status = "已安排"
+    audit(db, user, "手术申请排班", "surgery", sg.id, f"{sg.patient_name} · {sg.name}", request)
+    db.commit()
+    db.refresh(sg)
+    return surgery_dict(sg)
+
+# ---------------------------------------------------------------- 用药咨询
+@router.get("/drugs/{code}/consult")
+def drug_consult(code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """药品咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等）。
+
+    数据取自药品字典本身：常规用法与剂量、费用、适应症、不良反应与禁忌症，
+    并附与同类药的相互作用提示，供医生开方前查阅。
+    """
+    drug = db.get(Drug, code)
+    if not drug:
+        raise HTTPException(status_code=404, detail="药品不存在")
+
+    allergies = [d for d in db.query(Drug).all() if d.allergen]
+    interactions = []
+    for rule in INTERACTIONS:
+        if drug.generic in (rule["a"], rule["b"]):
+            other = rule["b"] if rule["a"] == drug.generic else rule["a"]
+            interactions.append({"with": other, "level": rule["level"], "note": rule["note"]})
+
+    return {
+        "code": drug.code, "name": drug.generic + (f"（{drug.trade}）" if drug.trade else ""),
+        "spec": drug.spec, "form": drug.form, "unit": drug.unit,
+        "price": drug.price, "ins": drug.ins,
+        "maxDose": drug.max_dose, "doseUnit": drug.dose_unit,
+        "usage": drug.usage, "indication": drug.indication, "contra": drug.contra,
+        "allergen": drug.allergen, "stock": drug.stock,
+        "interactions": interactions,
+        "classAlerts": [{"allergen": d.allergen, "name": d.generic}
+                        for d in allergies if d.allergen == drug.allergen],
+        "disclaimer": "用药咨询仅供参考，具体用药请遵临床诊疗规范与药品说明书，由执业医师决策。",
+    }

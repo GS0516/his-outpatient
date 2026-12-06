@@ -8,7 +8,7 @@ from ..db import get_db
 from ..demo_data import DEPT_DOCTORS
 from ..models import User
 from ..schemas import LoginIn, ResetCodeIn, SelfResetIn
-from ..security import (audit, create_token, get_current_user, hash_password,
+from ..security import (audit, create_token, doctor_level, get_current_user, hash_password,
                         password_problem, verify_password)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -16,7 +16,8 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 def user_dict(u: User) -> dict:
     return {"id": u.id, "username": u.username, "name": u.name, "role": u.role,
-            "dept": u.dept, "title": u.title}
+            "dept": u.dept, "title": u.title, "level": doctor_level(u),
+            "phoneMasked": sms.mask_phone(u.phone)}
 
 
 def client_ip(request: Request) -> str:

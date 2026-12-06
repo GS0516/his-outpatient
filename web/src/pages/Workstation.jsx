@@ -287,7 +287,7 @@ export default function Workstation({ user, onLogout }) {
             <span className="av">{user.name.slice(0, 1)}</span>
             <span className="meta" style={{ minWidth: 0 }}>
               <span className="nm" style={{ display: 'block' }}>{user.name}</span>
-              <span className="rl">{user.role === 'doctor' ? '医生' : '管理员'} · {user.dept}</span>
+              <span className="rl">{user.role === 'doctor' ? '医生' : '管理员'} · {user.dept} · {user.level || '—'}</span>
             </span>
             <button className="btn btn-xs btn-ghost" style={{ marginLeft: 'auto' }} onClick={onLogout}>退出</button>
           </div>
@@ -425,6 +425,7 @@ export default function Workstation({ user, onLogout }) {
                         {[['emr', '门诊病历', draft.diags.length], ['rx', '处方', draft.items.length],
                           ['treat', '处置/材料', draft.treatments.length + draft.materials.length],
                           ['apply', '检查检验', draft.labs.length + draft.exams.length],
+                          ['surgery', '手术', ''],
                           ['admit', '收入院', ''],
                           ['history', '历次就诊', '']].map(([k, label, cnt]) => (
                             <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
@@ -438,7 +439,8 @@ export default function Workstation({ user, onLogout }) {
                           <RxTab draft={draft} patch={patch} dicts={dicts} review={review} drugByCode={drugByCode}
                             openDrug={() => setModal({ type: 'drug' })}
                             openTemplates={() => setModal({ type: 'template' })}
-                            saveTemplate={() => setModal({ type: 'saveTemplate' })} />
+                            saveTemplate={() => setModal({ type: 'saveTemplate' })}
+                            openConsult={() => setModal({ type: 'consult' })} />
                         )}
                         {tab === 'treat' && (
                           <TreatTab draft={draft} patch={patch} dicts={dicts}
@@ -446,6 +448,10 @@ export default function Workstation({ user, onLogout }) {
                             openMaterial={() => setModal({ type: 'material' })} />
                         )}
                         {tab === 'apply' && <ApplyTab draft={draft} patch={patch} dicts={dicts} />}
+                        {tab === 'surgery' && (
+                          <SurgeryTab sel={sel} notify={notify} isDoctor={isDoctor}
+                            onPrint={printSurgery} />
+                        )}
                         {tab === 'admit' && (
                           <AdmissionTab sel={sel} notify={notify} isDoctor={isDoctor}
                             onPrint={printAdmission} />
@@ -542,6 +548,7 @@ export default function Workstation({ user, onLogout }) {
       {modal?.type === 'users' && <UsersModal onClose={() => setModal(null)} notify={notify} me={user} />}
       {modal?.type === 'import' && <ImportModal onClose={() => setModal(null)} notify={notify} />}
       {modal?.type === 'assistant' && <AssistantModal onClose={() => setModal(null)} notify={notify} sel={sel} />}
+      {modal?.type === 'consult' && <ConsultModal dicts={dicts} onClose={() => setModal(null)} />}
 
       {toast && (
         <div style={{ position: 'fixed', right: 18, top: 18, zIndex: 120, background: '#fff', border: '1px solid var(--line-2)', boxShadow: 'var(--shadow)', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}
@@ -610,7 +617,7 @@ function EmrTab({ draft, patch, dicts }) {
   )
 }
 
-function RxTab({ draft, patch, dicts, review, drugByCode, openDrug, openTemplates, saveTemplate }) {
+function RxTab({ draft, patch, dicts, review, drugByCode, openDrug, openTemplates, saveTemplate, openConsult }) {
   const setItem = (idx, key, value) => {
     const items = draft.items.slice()
     items[idx] = { ...items[idx], [key]: value }
@@ -622,6 +629,7 @@ function RxTab({ draft, patch, dicts, review, drugByCode, openDrug, openTemplate
         <span className="small muted">处方明细 · {draft.items.length} 项</span>
         <div className="flex gap6">
           <button className="btn btn-sm btn-primary" onClick={openDrug}>添加药品</button>
+          <button className="btn btn-sm" onClick={openConsult}>用药咨询</button>
           <button className="btn btn-sm" onClick={openTemplates}>套用模板</button>
           <button className="btn btn-sm" onClick={saveTemplate}>存为模板</button>
         </div>
@@ -1615,5 +1623,264 @@ function AdmissionTab({ sel, notify, isDoctor, onPrint }) {
           </table></div>
         )}
     </div>
+  )
+}
+
+const SURGERY_KINDS = ['一般手术', '择期手术', '急诊手术', '微创手术']
+const ANES_KINDS = ['局麻', '全麻', '椎管内麻醉', '硬膜外麻醉', '表面麻醉']
+
+/* 手术申请页签（规范第三条第 2、11 款） */
+function SurgeryTab({ sel, notify, isDoctor, onPrint }) {
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({
+    name: '', kind: '一般手术', part: '', preop: '', indication: '', plan: '', anes: '', elective: true,
+  })
+
+  const load = () => {
+    if (!sel) return
+    api.surgeries(sel.id).then(setRows).catch(() => setRows([]))
+  }
+  useEffect(() => { setRows(null); load() }, [sel?.id])
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  async function submit() {
+    if (!sel) return notify('请先选择患者', 'warn')
+    if (!form.name.trim()) return notify('请填写拟施手术名称', 'warn')
+    if (!form.indication.trim()) return notify('请填写手术指征', 'warn')
+    setBusy(true)
+    try {
+      await api.createSurgery({ ...form, patientId: sel.id })
+      setForm({ name: '', kind: '一般手术', part: '', preop: '', indication: '', plan: '', anes: '', elective: true })
+      load()
+      notify('手术申请已提交，已传送至手术室')
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel(s) {
+    const reason = window.prompt(`取消手术申请 ${s.id}，请填写原因：`, '')
+    if (reason === null) return
+    try {
+      await api.cancelSurgery(s.id, reason)
+      load()
+      notify('手术申请已取消')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  async function schedule(s) {
+    if (!window.confirm(`确认 ${s.patient} 的「${s.name}」已递交手术室排班？`)) return
+    try {
+      await api.scheduleSurgery(s.id)
+      load()
+      notify('已标记为已排班')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  return (
+    <div>
+      <div className="alert alert-info">
+        <b>规范依据：</b>第三章第 2 款「支持医生处理……手术等诊疗活动」，第 11 款「自动向有关部门传送……手术等诊疗信息」。
+        手术申请须由主治医师及以上开立；提交后传送至手术室，可打印手术申请单。
+      </div>
+
+      {isDoctor && sel && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-hd"><h3>新建手术申请</h3>
+            <span className="tiny muted">当前患者 {sel.name}（{sel.sex} {sel.age} 岁，{sel.dept}）</span>
+          </div>
+          <div className="card-bd">
+            <div className="row2">
+              <div className="field">
+                <label>拟施手术名称 *</label>
+                <input className="input" value={form.name} onChange={set('name')} placeholder="如 腹腔镜胆囊切除术" />
+              </div>
+              <div className="field">
+                <label>手术类别</label>
+                <select className="input" value={form.kind} onChange={set('kind')}>
+                  {SURGERY_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>手术部位</label>
+                <input className="input" value={form.part} onChange={set('part')} placeholder="如 胆囊" />
+              </div>
+              <div className="field">
+                <label>拟麻醉方式</label>
+                <select className="input" value={form.anes} onChange={set('anes')}>
+                  <option value="">请选择…</option>
+                  {ANES_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>术前诊断</label>
+                <input className="input" value={form.preop} onChange={set('preop')} placeholder="如 慢性胆囊炎伴急性发作" />
+              </div>
+              <div className="field">
+                <label>拟施手术方式</label>
+                <input className="input" value={form.plan} onChange={set('plan')} placeholder="如 腹腔镜下全切" />
+              </div>
+              <div className="field span2">
+                <label>手术指征 *</label>
+                <textarea className="textarea" rows={2} value={form.indication} onChange={set('indication')}
+                  placeholder="简述手术指征与术前评估结论" />
+              </div>
+            </div>
+            <label className="flex gap6" style={{ fontSize: 12.5, marginTop: 4, cursor: 'pointer' }}>
+              <input type="checkbox" checked={form.elective} onChange={(e) => setForm((f) => ({ ...f, elective: e.target.checked }))} />
+              择期手术（不勾选则为急诊手术，需优先安排）
+            </label>
+            <div className="flex gap8" style={{ marginTop: 8 }}>
+              <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? '提交中…' : '提交手术申请'}</button>
+              <span className="tiny muted">提交后自动传送至手术室并留痕</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="between" style={{ marginBottom: 8 }}>
+        <span className="small muted">手术申请记录</span>
+        <span className="tiny muted">共 {rows ? rows.length : 0} 条</span>
+      </div>
+      {rows === null ? <div className="empty">加载中…</div>
+        : rows.length === 0 ? <div className="empty">该患者暂无手术申请</div> : (
+          <div className="table-wrap"><table className="tbl">
+            <thead>
+              <tr>
+                <th>申请时间</th><th>拟施手术</th><th>部位</th><th>类别</th>
+                <th>麻醉</th><th>状态</th><th>申请医生</th><th style={{ textAlign: 'right' }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => (
+                <tr key={s.id} style={s.status === '已取消' ? { opacity: .6 } : undefined}>
+                  <td className="num tiny">{s.createdAt}</td>
+                  <td className="small">{s.name}</td>
+                  <td className="small">{s.part || '—'}</td>
+                  <td>
+                    {s.kind}
+                    {!s.elective && <span className="tag tag-danger" style={{ marginLeft: 6 }}>急</span>}
+                  </td>
+                  <td className="small">{s.anes || '—'}</td>
+                  <td>
+                    <span className={'tag ' + (s.status === '已安排' ? 'tag-ok' : s.status === '已取消' ? 'tag-danger' : 'tag-warn')}>
+                      {s.status}
+                    </span>
+                  </td>
+                  <td className="small">{s.doctor}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button className="btn btn-xs" onClick={() => onPrint(s)}>打印申请单</button>
+                    {isDoctor && s.status === '待排班' && (
+                      <>
+                        <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => schedule(s)}>排班</button>
+                        <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => cancel(s)}>取消</button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+    </div>
+  )
+}
+
+/* 用药咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等） */
+function ConsultModal({ dicts, onClose }) {
+  const [q, setQ] = useState('')
+  const [code, setCode] = useState('')
+  const [data, setData] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const rows = (dicts?.drugs || []).filter((d) =>
+    !q || (d.name + d.generic + d.code + (d.trade || '')).toLowerCase().includes(q.toLowerCase()))
+
+  async function load(c) {
+    if (!c) return
+    setBusy(true); setErr(''); setCode(c)
+    try {
+      setData(await api.drugConsult(c))
+    } catch (e) {
+      setData(null); setErr(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="用药咨询（药品信息与相互作用）" width={700} onClose={onClose}
+      footer={<button className="btn" onClick={onClose}>关闭</button>}>
+      <div className="alert alert-info">
+        <b>规范依据：</b>第三章第 3 款「提供处方的自动监测和咨询功能：药品剂量、药品相互作用、配伍禁忌、适应症等」。
+        以下内容取自药品字典与相互作用规则库，供开方前查阅。
+      </div>
+
+      <div className="flex gap8" style={{ marginBottom: 8 }}>
+        <input className="input" placeholder="输入药品名 / 编码查询…" value={q}
+          onChange={(e) => setQ(e.target.value)} autoFocus />
+      </div>
+      <div className="pick-list" style={{ maxHeight: 190, overflowY: 'auto' }}>
+        {rows.slice(0, 40).map((d) => (
+          <button key={d.code} className="pick" onClick={() => load(d.code)}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="nm">{d.name} <span className="tag">{d.form}</span>{d.ins === '甲' && <span className="tag tag-ok">甲类</span>}</span>
+              <span className="sub" style={{ display: 'block' }}>{d.spec} · ¥{d.price.toFixed(2)} · 库存 {d.stock}</span>
+            </span>
+          </button>
+        ))}
+        {rows.length === 0 && <div className="empty">无匹配药品</div>}
+      </div>
+
+      {err && <div className="alert alert-danger" style={{ marginTop: 10 }}>{err}</div>}
+      {busy && <div className="tiny muted" style={{ marginTop: 8 }}>查询中…</div>}
+
+      {data && (
+        <div style={{ marginTop: 14 }}>
+          <div className="between">
+            <div>
+              <div style={{ fontSize: 17, fontWeight: 700 }}>{data.name}</div>
+              <div className="tiny muted">{data.code} · {data.spec} · {data.form} · {data.unit}/盒</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div className="mono" style={{ fontSize: 15 }}>¥{data.price.toFixed(2)}</div>
+              <div className="tiny muted">{data.ins} 类 · 库存 {data.stock}</div>
+            </div>
+          </div>
+
+          <div className="pt-info" style={{ marginTop: 10, gridTemplateColumns: 'repeat(2, 1fr)' }}>
+            <div><div className="k">常规用法与剂量</div>{data.usage || '—'}{data.maxDose ? `（上限 ${data.maxDose} ${data.doseUnit}）` : ''}</div>
+            <div><div className="k">功能与适应症</div>{data.indication || '—'}</div>
+            <div><div className="k">不良反应</div>{data.contra || '—'}</div>
+            <div><div className="k">禁忌症</div>{data.allergen ? `对${data.allergen}过敏者禁用` : '—'}</div>
+          </div>
+
+          {data.interactions.length > 0 && (
+            <div style={{ marginTop: 12 }}>
+              <div className="small muted" style={{ marginBottom: 6 }}>已知相互作用（{data.interactions.length}）</div>
+              {data.interactions.map((it, i) => (
+                <div key={i} className={'alert ' + (it.level === '禁忌' || it.level === '严重' ? 'alert-danger' : 'alert-warn')}>
+                  <b>与 {it.with}</b>（{it.level}）：{it.note}
+                </div>
+              ))}
+            </div>
+          )}
+          {data.interactions.length === 0 && (
+            <div className="tiny muted" style={{ marginTop: 10 }}>规则库中未登记该药的已知相互作用</div>
+          )}
+
+          <div className="alert alert-warn" style={{ marginTop: 12 }}>{data.disclaimer}</div>
+        </div>
+      )}
+    </Modal>
   )
 }

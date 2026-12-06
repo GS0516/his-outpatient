@@ -36,6 +36,14 @@ def weak_accounts(db: Session) -> list[str]:
     return out
 
 
+def level_of_title(title: str) -> str:
+    """按职称推导权限等级（规范第三条第 10 款：部门、等级、功能）。"""
+    for name in ("主任医师", "副主任医师", "主治医师", "住院医师"):
+        if name in (title or ""):
+            return name
+    return "住院医师"
+
+
 def next_user_id(db: Session, taken: set[str] | None = None) -> str:
     """生成下一个可用用户 ID（U001 起）。
 
@@ -110,7 +118,7 @@ def seed_dept_doctors(db: Session) -> list[str]:
         uid = next_user_id(db, taken)
         taken.add(uid)
         db.add(User(id=uid, username=username, name=name, role="doctor",
-                    dept=dept, title=title, phone=phone,
+                    dept=dept, title=title, phone=phone, level=level_of_title(title),
                     password_hash=hash_password(password), active=True))
         created.append(username)
         db.flush()
@@ -141,10 +149,10 @@ def seed(db: Session) -> None:
     if db.query(User).count() == 0:
         db.add_all([
             User(id="U001", username="doctor", name="陈志远", role="doctor", dept="内科",
-                 title="主任医师",
+                 title="主任医师", level="主任医师",
                  password_hash=hash_password(_initial_password("SEED_DOCTOR_PASSWORD", DEMO_PASSWORDS["doctor"]))),
             User(id="U002", username="admin", name="王建国", role="admin", dept="信息科",
-                 title="系统管理员",
+                 title="系统管理员", level="主任医师",
                  password_hash=hash_password(_initial_password("SEED_ADMIN_PASSWORD", DEMO_PASSWORDS["admin"]))),
         ])
 

@@ -114,3 +114,25 @@ class AdmissionIn(ApiModel):
 
 class AdmissionCancelIn(ApiModel):
     reason: str = Field(default="", max_length=500)
+
+
+class SurgeryIn(ApiModel):
+    """手术申请（规范第三条第 2、11 款）。"""
+    patient_id: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=64)        # 拟施手术名称
+    kind: str = Field(default="一般手术", max_length=32)  # 手术类别
+    part: str = Field(default="", max_length=64)           # 手术部位
+    preop: str = Field(default="", max_length=500)         # 术前诊断
+    indication: str = Field(min_length=1, max_length=1000) # 手术指征（必填）
+    plan: str = Field(default="", max_length=1000)         # 拟施手术方式
+    anes: str = Field(default="", max_length=32)          # 拟麻醉方式
+    elective: bool = True                                 # 是否择期
+
+
+class SurgeryCancelIn(ApiModel):
+    reason: str = Field(default="", max_length=500)
+
+
+class DrugConsultIn(ApiModel):
+    """用药咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等）。"""
+    code: str = Field(min_length=1, max_length=16)

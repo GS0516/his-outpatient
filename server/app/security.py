@@ -87,10 +87,66 @@ def get_current_user(
     return user
 
 
+# 医生权限等级（规范第三条第 10 款：提供医生权限管理，如部门、等级、功能等）
+# 等级越高，可执行的高阶操作越多。手术/收入院属高阶操作，需主治医师及以上。
+DOCTOR_LEVELS = ["住院医师", "主治医师", "副主任医师", "主任医师"]
+LEVEL_RANK = {name: i for i, name in enumerate(DOCTOR_LEVELS)}
+DEFAULT_LEVEL = "住院医师"
+LEVEL_MIN_ROLE = {
+    "手术申请": "主治医师",
+    "收入院申请": "主治医师",
+}
+SURGERY_ROLES = ("doctor", "admin")
+
+
 def require_roles(*roles: str):
     def dependency(user: User = Depends(get_current_user)) -> User:
         if roles and user.role not in roles:
             raise HTTPException(status_code=403, detail=f"当前角色【{user.role}】无权执行该操作")
+        return user
+
+    return dependency
+
+
+def doctor_level(user: User) -> str:
+    """取医生权限等级。
+
+    等级与职称对应：主任医师 > 副主任医师 > 主治医师 > 住院医师。
+    users.level 为管理员显式设置时优先采用（可在账号管理中调整）；
+    留空时按职称推导，保证按职称建的账号天然有对应权限。
+    管理员按主任医师计（其权限高于任何临床医生）。
+    """
+    if user.role == "admin":
+        return "主任医师"
+    lv = (user.level or "").strip()
+    if lv in LEVEL_RANK:
+        return lv
+    title = (user.title or "").strip()
+    for name in DOCTOR_LEVELS:
+        if name in title:
+            return name
+    return DEFAULT_LEVEL
+
+
+def level_at_least(user: User, required: str) -> bool:
+    return LEVEL_RANK.get(doctor_level(user), 0) >= LEVEL_RANK.get(required, 0)
+
+
+def require_level(minimum: str, roles: tuple[str, ...] = ("doctor",)):
+    """等级 + 角色双重门槛。
+
+    仅靠等级不够：管理员按主任医师计会被放行，但它是只读角色；
+    仅靠角色不够：住院医师也能开手术申请。
+    因此高阶操作要求「角色是医生」且「等级达标」。
+    """
+    def dependency(user: User = Depends(get_current_user)) -> User:
+        if roles and user.role not in roles:
+            raise HTTPException(status_code=403,
+                                detail=f"当前角色【{user.role}】无权执行该操作")
+        if not level_at_least(user, minimum):
+            raise HTTPException(
+                status_code=403,
+                detail=f"当前等级【{doctor_level(user)}】无权执行该操作，需 {minimum} 及以上")
         return user
 
     return dependency
