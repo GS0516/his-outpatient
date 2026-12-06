@@ -13,7 +13,7 @@ const DEMO = [
 
 const POINTS = [
   ['医生开方', '管理员只读，越权操作被拦截'],
-  ['金额核算', '按药品字典价自动计价'],
+  ['金额核算', '按药品字典单价自动计价'],
   ['用药审查', '过敏、相互作用、剂量、禁忌'],
   ['全程留痕', '人、时间、对象、来源'],
 ]
@@ -25,6 +25,11 @@ export default function Login({ onLogin, onHome }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [showReset, setShowReset] = useState(false)
+  const [deptAccounts, setDeptAccounts] = useState([])
+
+  useEffect(() => {
+    api.demoAccounts().then(setDeptAccounts).catch(() => setDeptAccounts([]))
+  }, [])
 
   async function submit(e) {
     e.preventDefault()
@@ -142,7 +147,31 @@ export default function Login({ onLogin, onHome }) {
                   </button>
                 ))}
               </div>
-              <p className="demo-note">医生可接诊开方，管理员只读查阅；账号与口令由系统管理员统一发放。</p>
+
+              {deptAccounts.length > 0 && (
+                <>
+                  <div className="demo-title" style={{ marginTop: 14 }}>
+                    各科室医生（点击一键填入，登录后只看到本科室患者）
+                  </div>
+                  <div className="demo-grid demo-grid--dept">
+                    {deptAccounts.map((d) => (
+                      <button type="button" key={d.username} className="demo-item"
+                        onClick={() => {
+                          setUsername(d.username)
+                          setPassword(DEMO_FILL ? 'Doctor@123' : '')
+                          setError(DEMO_FILL ? '' : '演示口令不随页面下发，请输入管理员提供的密码')
+                        }}>
+                        <b>{d.dept}</b>
+                        <span>{d.name} · {d.username}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <p className="demo-note">
+                各科室医生账号相互隔离：只可见本科室患者，跨科室读写一律拒绝。
+              </p>
             </div>
           </form>
 

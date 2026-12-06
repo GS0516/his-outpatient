@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import ratelimit, sms
 from ..db import get_db
+from ..demo_data import DEPT_DOCTORS
 from ..models import User
 from ..schemas import LoginIn, ResetCodeIn, SelfResetIn
 from ..security import (audit, create_token, get_current_user, hash_password,
@@ -69,6 +70,16 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(get_current_user)):
     return user_dict(user)
+
+
+@router.get("/demo-accounts")
+def demo_accounts():
+    """演示用的各科室账号清单（不含口令，公开接口）。
+
+    供登录页展示「选择科室演示账号」，避免手记账号密码。
+    """
+    return [{"username": u, "name": n, "dept": d, "title": t}
+            for d, u, n, t, _p in DEPT_DOCTORS]
 
 
 # ---------------------------------------------------------------- 自助找回口令

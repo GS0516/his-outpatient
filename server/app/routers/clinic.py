@@ -19,23 +19,21 @@ router = APIRouter(prefix="/api", tags=["clinic"])
 
 # ---------------------------------------------------------------- 数据可见范围
 def scoped_patients(db: Session, user: User):
-    """按角色收敛患者可见范围（行级权限）。
+    """按角色收敛患者可见范围（行级权限 / 科室隔离）。
 
-    - doctor：全院候诊队列（状态为「待诊」者尚未接诊，属公共分诊池）
-             + 本科室患者 + 分派给本人的患者
+    - doctor：**本科室**全部患者（待诊 + 已完成）+ 分派给本人的患者
     - admin ：只读全量（审计/管理需要），但无任何写权限（由 require_roles 保证）
     - 其他角色：不可见
 
-    为什么要放行「待诊」：待诊表示还没接诊，病历尚未产生临床内容，
-    本就是分诊台面向全院的公共队列；接诊完成后记录才落到具体科室，
-    跨科室读取已完成病历仍会被拦截。
+    科室隔离口径：医生只处理本科室的门诊，其他科室的患者既不进入其队列，
+    也不能被其读取历史病历、调用 AI 助手或代为开方。管理员作为运维角色
+    例外，可见全量但无写权限。
     """
     q = db.query(Patient)
     if user.role == "admin":
         return q
     if user.role == "doctor":
-        return q.filter(or_(Patient.status == "待诊",
-                            Patient.dept == user.dept,
+        return q.filter(or_(Patient.dept == user.dept,
                             Patient.doctor == user.name))
     return q.filter(False)          # 其他角色：空集（当前模型只有 doctor/admin）
 
@@ -43,15 +41,12 @@ def scoped_patients(db: Session, user: User):
 def accessible_patient(db: Session, user: User, pid: str, *, for_history: bool = False):
     """越权与不存在统一返回 404，避免通过状态码枚举患者编号。
 
-    for_history=True 时更严格：只允许读本科室/本人患者的**历史病历**，
-    即使该患者当前仍在「待诊」也不能跨科室翻他以前的记录。
+    for_history=True 与普通访问同口径（科室隔离已覆盖），保留该参数是为了
+    明确「读历史病历」的语义，便于后续按需收紧。
     """
     p = scoped_patients(db, user).filter(Patient.id == pid).first()
     if not p:
         raise HTTPException(status_code=404, detail="患者不存在或不在您的接诊范围")
-    if for_history and user.role == "doctor":
-        if p.dept != user.dept and p.doctor != user.name:
-            raise HTTPException(status_code=404, detail="患者不存在或不在您的接诊范围")
     return p
 
 

@@ -25,23 +25,27 @@ def test_visit_qty_overflow_blocked(client, doctor):
 
 
 def test_patient_scope_by_dept(client, doctor, admin):
-    """待诊患者是全院公共队列（可接诊可开方）；已完成的跨科室病历仍应拦截。"""
-    # 医生能看到全院待诊队列（分诊台公共池）
+    """科室隔离：医生只看本科室患者（待诊 + 已完成），其他科室一律 404。"""
+    # doctor 是内科医生 → 只见内科患者
     rows = client.get("/api/patients", headers=doctor).json()
-    waiting = {p["id"] for p in rows if p["status"] == "待诊"}
-    assert {"P202611002", "P202611003", "P202611007"} <= waiting
+    assert rows, "医生应能看到本科室患者"
+    assert all(p["dept"] == "内科" for p in rows), "出现了非本科室患者"
 
-    # 本科室患者可见
+    # 本科室可见（待诊 + 已完成）
     assert client.get("/api/patients/P202611001", headers=doctor).status_code == 200
+    assert client.get("/api/patients/P202611009", headers=doctor).status_code == 200
 
-    # 待诊患者属公共队列，医生可以接诊并开方（提交后该患者归该医生）
-    payload = {"patientId": "P202611007", "complaint": "右上腹疼痛", "diagnoses": ["K35.900"],
+    # 其他科室 → 404（详情 / 历史 / 趋势）
+    for pid in ("P202611002", "P202611003", "P202611007"):
+        assert client.get(f"/api/patients/{pid}", headers=doctor).status_code == 404
+        assert client.get(f"/api/patients/{pid}/history", headers=doctor).status_code == 404
+        assert client.get(f"/api/patients/{pid}/trend", params={"code": "L01"},
+                          headers=doctor).status_code == 404
+
+    # 医生不能在别人科室患者上开方
+    payload = {"patientId": "P202611003", "complaint": "x", "diagnoses": ["J06.900"],
                "items": [{"code": "Y0001", "qty": 1}]}
-    assert client.post("/api/visits", json=payload, headers=doctor).status_code == 201
-
-    # 接诊后该患者已完成且属外科 → 跨科室读取被拦截
-    assert client.get("/api/patients/P202611007", headers=doctor).status_code == 404
-    assert client.get("/api/patients/P202611007/history", headers=doctor).status_code == 404
+    assert client.post("/api/visits", json=payload, headers=doctor).status_code == 404
     assert client.post("/api/review", json=payload, headers=doctor).status_code == 404
 
     # 管理员只读全量

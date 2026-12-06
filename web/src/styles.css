@@ -900,3 +900,15 @@ body {
   color: var(--brand); font-weight: 500;
 }
 .lp-links .link:hover { text-decoration: underline; }
+
+/* 登录页：各科室演示账号网格 */
+.demo-grid--dept { grid-template-columns: 1fr 1fr; gap: 6px; max-height: 210px; overflow-y: auto; padding-right: 2px; }
+.demo-grid--dept .demo-item { padding: 7px 9px; border-radius: 9px; }
+.demo-grid--dept .demo-item b { font-size: 12px; }
+.demo-grid--dept .demo-item span { font-size: 10px; }
+.demo-grid--dept::-webkit-scrollbar { width: 6px; }
+.demo-grid--dept::-webkit-scrollbar-thumb { background: #cddcea; border-radius: 999px; }
+
+@media (max-width: 620px) {
+  .demo-grid--dept { grid-template-columns: 1fr; max-height: 180px; }
+}

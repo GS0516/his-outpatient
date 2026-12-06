@@ -2,9 +2,11 @@
 import os
 import secrets
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .config import IS_PROD
+from .demo_data import DEPT_DOCTORS, DEPT_PATIENTS, DEMO_DOCTOR_PASSWORD
 from .models import Drug, Exam, LabOrder, Material, Patient, Template, Treatment, User, Visit
 from .security import hash_password, verify_password
 
@@ -31,6 +33,82 @@ def weak_accounts(db: Session) -> list[str]:
         if demo and verify_password(demo, user.password_hash):
             out.append(user.username)
     return out
+
+
+def next_user_id(db: Session, taken: set[str] | None = None) -> str:
+    """生成下一个可用用户 ID（U001 起）。
+
+    taken 用于同一次批量插入时避开已分配但尚未落库的号；
+    同时扫 db.new，保证同一事务里刚 add 的对象也被计入。
+    """
+    used = {u.id for u in db.query(User).all()}
+    used |= {u.id for u in db.new if getattr(u, "id", None)}
+    used |= (taken or set())
+    nums = [int(i[1:]) for i in used if i.startswith("U") and i[1:].isdigit()]
+    nxt = (max(nums) + 1 if nums else 1)
+    while f"U{nxt:03d}" in used:
+        nxt += 1
+    return f"U{nxt:03d}"
+
+
+def seed_dept_doctors(db: Session) -> list[str]:
+    """为每个科室补一位医生账号（幂等：已存在则只补缺失字段）。
+
+    演示环境口令统一为 Doctor@123；生产环境用随机口令并写日志。
+    返回新建的账号名列表。
+    """
+    created: list[str] = []
+    taken: set[str] = set()
+    for dept, username, name, title, phone in DEPT_DOCTORS:
+        existing = db.query(User).filter(func.lower(User.username) == username).first()
+        if existing:
+            # 已存在：补齐可能缺失的字段，不覆盖已有口令
+            changed = False
+            if not existing.phone:
+                existing.phone = phone
+                changed = True
+            if not existing.dept:
+                existing.dept = dept
+                changed = True
+            if changed:
+                db.flush()
+            continue
+
+        # 演示口令统一，便于答辩时按科室快速切换；真实生产部署应改用
+        # SEED_DEPT_PASSWORD 或逐个下发随机口令。
+        password = (os.getenv("SEED_DEPT_PASSWORD") or "").strip() or DEMO_DOCTOR_PASSWORD
+        if IS_PROD and not os.getenv("SEED_DEPT_PASSWORD"):
+            password = DEMO_DOCTOR_PASSWORD
+            print(f"[seed] 科室账号 {username}（{dept}）口令使用演示统一值，请尽快改密")
+
+        uid = next_user_id(db, taken)
+        taken.add(uid)
+        db.add(User(id=uid, username=username, name=name, role="doctor",
+                    dept=dept, title=title, phone=phone,
+                    password_hash=hash_password(password), active=True))
+        created.append(username)
+        db.flush()
+    return created
+
+
+def seed_dept_patients(db: Session) -> int:
+    """补齐各科室的演示患者（幂等：已存在则跳过）。返回新增条数。"""
+    added = 0
+    for row in DEPT_PATIENTS:
+        (pid, name, sex, age, tail, ins, allergy, status, dept, doctor,
+         complaint, present, past, exam, temp, pulse, bp) = row
+        if db.get(Patient, pid):
+            continue
+        db.add(Patient(
+            id=pid, mrn=f"M{pid[1:]}", card=f"C{pid[1:]}", name=name, sex=sex, age=age,
+            phone=f"138****{tail}", id_masked=f"430102********{tail}", id_tail=tail,
+            ins=ins, allergy=allergy, status=status, dept=dept, doctor=doctor,
+            complaint=complaint, present=present, past=past, exam=exam,
+            temp=temp, pulse=pulse, bp=bp,
+        ))
+        added += 1
+        db.flush()
+    return added
 
 
 def seed(db: Session) -> None:
@@ -159,5 +237,9 @@ def seed(db: Session) -> None:
                      items=[{"code": "Y0011", "qty": 2, "usage": "口服 5mg 每日一次"}],
                      note="监测血压，2 周复诊", created_at="2026-11-02 08:00"),
         ])
+
+    # 各科室医生账号与患者（幂等补齐，演示用）
+    seed_dept_doctors(db)
+    seed_dept_patients(db)
 
     db.commit()

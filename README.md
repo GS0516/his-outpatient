@@ -42,6 +42,31 @@ docker compose up -d --build  # → http://localhost:8080
 | 医生 | `doctor` | `Doctor@123` | `138****0001` | 接诊、写病历、下诊断、开方、开申请单、作废 |
 | 管理员 | `admin` | `Admin@123` | `138****0002` | 只读查阅；审计日志、药品导入、账号发放；开方返回 403 |
 
+### 各科室演示账号（科室隔离）
+
+每个科室一位医生账号，口令统一 `Doctor@123`；登录后**只看到本科室患者**，
+跨科室读患者、读历史、开处方、调用 AI 助手一律返回 404。
+
+| 科室 | 账号 | 姓名 | 职称 |
+|---|---|---|---|
+| 内科 | `doc_nei` | 陈志远 | 主任医师 |
+| 心血管内科 | `doc_cardio` | 林晓雯 | 副主任医师 |
+| 神经内科 | `doc_neuro` | 沈亦航 | 主治医师 |
+| 消化内科 | `doc_gastro` | 苏景明 | 主治医师 |
+| 呼吸内科 | `doc_resp` | 何秋芸 | 副主任医师 |
+| 外科 | `doc_surg` | 赵启明 | 主任医师 |
+| 骨科 | `doc_ortho` | 郑建华 | 主治医师 |
+| 儿科 | `doc_peds` | 周敏 | 副主任医师 |
+| 妇产科 | `doc_obgyn` | 许静怡 | 主治医师 |
+| 皮肤科 | `doc_derm` | 冯乐瑶 | 主治医师 |
+| 眼科 | `doc_ophth` | 高远 | 主治医师 |
+| 耳鼻喉科 | `doc_ent` | 罗文博 | 副主任医师 |
+| 信息科 | `doc_it` | 沈明辉 | 系统工程师 |
+
+账号清单由 `GET /api/auth/demo-accounts` 提供（不含口令），登录页会列出各科室账号供一键填入。
+科室与患者数据在 `server/app/demo_data.py`，启动时由 `seed.py` **幂等补齐**——已存在的记录不动，
+缺失的才补上，不会影响已有数据。
+
 口令用 **bcrypt**（cost 12）哈希存储；登录签发 JWT（含角色、8 小时过期）；未授权统一 403/401。
 账号由管理员在「账号发放」中创建，口令不落库、不写日志，初始口令只显示一次。
 
@@ -100,6 +125,7 @@ docker compose up -d --build  # → http://localhost:8080
 |---|---|---|---|
 | POST | `/api/auth/login` | 登录，返回 JWT | 公开 |
 | GET | `/api/auth/me` | 当前用户 | 登录 |
+| GET | `/api/auth/demo-accounts` | 各科室演示账号清单（不含口令） | 公开 |
 | GET | `/api/dicts` | ICD-10 / 药品 / 处置 / 材料 / 检验 / 检查字典 | 登录 |
 | GET | `/api/patients?status=` | 患者队列 | 登录 |
 | GET | `/api/patients/{id}` | 患者详情（身份证脱敏） | 登录 |
@@ -158,7 +184,8 @@ cd server && pytest -q          # 63 passed
 │  │  ├─ services.py       服务端划价 + 五维审查
 │  │  ├─ catalog.py        ICD-10、检验项目、相互作用、分诊规则
 │  │  ├─ sms.py            短信验证码（可插拔网关 + 演示回显）
-│  │  ├─ seed.py           种子数据
+│  │  ├─ demo_data.py      各科室演示账号与患者数据
+│  │  ├─ seed.py           种子数据（含科室账号/患者幂等补齐）
 │  │  └─ routers/          auth · clinic · admin · ai
 │  ├─ tests/               pytest（63 项）
 │  ├─ requirements.txt · Dockerfile · pytest.ini
