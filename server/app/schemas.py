@@ -99,3 +99,18 @@ class SelfResetIn(ApiModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
     sms_code: str = Field(min_length=1, max_length=8)
+
+
+class AdmissionIn(ApiModel):
+    """收入院申请（规范第三条第 2、11 款）。"""
+    patient_id: str = Field(min_length=1, max_length=32)
+    to_dept: str = Field(min_length=1, max_length=64)     # 拟收入院科室
+    ward: str = Field(default="", max_length=64)
+    bed: str = Field(default="", max_length=32)
+    reason: str = Field(min_length=1, max_length=2000)     # 收入院理由（必填）
+    diagnosis: str = Field(default="", max_length=500)      # 入院诊断
+    urgent: bool = False
+
+
+class AdmissionCancelIn(ApiModel):
+    reason: str = Field(default="", max_length=500)

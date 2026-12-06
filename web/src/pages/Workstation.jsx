@@ -238,6 +238,29 @@ export default function Workstation({ user, onLogout }) {
     setTimeout(() => w.print(), 300)
   }
 
+  /* 打印住院证（收入院申请） */
+  function printAdmission(a) {
+    const body = `<h2>住 院 证</h2>
+      <p style="text-align:center;font-size:12px;color:#555;margin-top:-6px">门诊医生工作站 · 收入院申请（申请号 ${a.id}）</p>
+      <table><tbody>
+        <tr><th style="width:110px">姓名</th><td>${a.patient}</td><th style="width:110px">申请科室</th><td>${a.fromDept || '—'}</td></tr>
+        <tr><th>拟收入院科室</th><td>${a.toDept}${a.urgent ? '（急症）' : ''}</td><th>病区 / 床号</th><td>${a.ward || '—'} ${a.bed || ''}</td></tr>
+        <tr><th>入院诊断</th><td colspan="3">${a.diagnosis || '—'}</td></tr>
+        <tr><th>收入院理由</th><td colspan="3" style="min-height:70px;vertical-align:top">${a.reason}</td></tr>
+      </tbody></table>
+      <div class="sign"><span>申请医师：${a.doctor}</span><span>申请时间：${a.createdAt}</span></div>
+      <p style="margin-top:26px;font-size:11px;color:#666">本证明由门诊医生工作站生成并传送至住院科，办理住院手续后生效。</p>`
+    const w = window.open('', '_blank', 'width=820,height=900')
+    if (!w) return notify('浏览器拦截了打印窗口', 'warn')
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>住院证</title>
+      <style>body{font-family:"Microsoft YaHei",sans-serif;padding:28px;font-size:13px;line-height:1.8;color:#111}
+      h2{text-align:center;letter-spacing:.2em;font-size:18px}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:14px}
+      td,th{border:1px solid #bbb;padding:6px 8px;text-align:left}.sign{display:flex;justify-content:flex-end;gap:50px;margin-top:32px}</style>
+      </head><body>${body}</body></html>`)
+    w.document.close()
+    setTimeout(() => w.print(), 300)
+  }
+
   if (!dicts) return <div className="boot">正在加载字典…</div>
 
   const waitingCount = kpi?.waiting ?? patients.filter((p) => p.status === '待诊').length
@@ -402,6 +425,7 @@ export default function Workstation({ user, onLogout }) {
                         {[['emr', '门诊病历', draft.diags.length], ['rx', '处方', draft.items.length],
                           ['treat', '处置/材料', draft.treatments.length + draft.materials.length],
                           ['apply', '检查检验', draft.labs.length + draft.exams.length],
+                          ['admit', '收入院', ''],
                           ['history', '历次就诊', '']].map(([k, label, cnt]) => (
                             <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
                               {label}{cnt !== '' && <span className="cnt">{cnt}</span>}
@@ -422,6 +446,10 @@ export default function Workstation({ user, onLogout }) {
                             openMaterial={() => setModal({ type: 'material' })} />
                         )}
                         {tab === 'apply' && <ApplyTab draft={draft} patch={patch} dicts={dicts} />}
+                        {tab === 'admit' && (
+                          <AdmissionTab sel={sel} notify={notify} isDoctor={isDoctor}
+                            onPrint={printAdmission} />
+                        )}
                         {tab === 'history' && <HistoryTab history={history} dicts={dicts} patient={sel} />}
                       </div>
                     </div>
@@ -1052,7 +1080,7 @@ const ASSIST_QUICK = [
 ]
 
 function AssistantModal({ onClose, notify, sel }) {
-  const [mode, setMode] = useState('case')          // case=问病历  guide=智能导引
+  const [mode, setMode] = useState('case')          // case=问病历  guide=跨科建议
   const [text, setText] = useState('')
   const [log, setLog] = useState([])
   const [busy, setBusy] = useState(false)
@@ -1112,7 +1140,7 @@ function AssistantModal({ onClose, notify, sel }) {
           问病历<span>结合当前患者提问</span>
         </button>
         <button className={'fx-tab' + (mode === 'guide' ? ' on' : '')} onClick={() => { setMode('guide'); setLog([]) }}>
-          智能导引<span>按症状推荐科室</span>
+          跨科建议<span>评估转科/会诊/住院</span>
         </button>
       </div>
 
@@ -1123,7 +1151,7 @@ function AssistantModal({ onClose, notify, sel }) {
         <span className="tiny muted">
           {mode === 'case'
             ? (sel ? `上下文：${sel.name}（${sel.sex} ${sel.age} 岁，${sel.dept}）` : '未选择患者：仅按通用医学常识回答')
-            : '导引结果仅供患者就诊参考，科室与紧急程度须经白名单校验'}
+            : '供医生判断是否需要转科、会诊或收入院；科室与紧急程度须经白名单校验'}
         </span>
       </div>
 
@@ -1168,7 +1196,7 @@ function AssistantModal({ onClose, notify, sel }) {
           {guide && (
             <div style={{ marginTop: 14 }}>
               <div className="between">
-                <div><div className="tiny muted">建议科室</div><div style={{ fontSize: 20, fontWeight: 700 }}>{guide.dept}</div></div>
+                <div><div className="tiny muted">建议关注科室</div><div style={{ fontSize: 20, fontWeight: 700 }}>{guide.dept}</div></div>
                 <span className={'tag ' + (guide.urgency === '急诊' ? 'tag-danger' : guide.urgency === '尽快' ? 'tag-warn' : 'tag-ok')}>
                   紧急程度：{guide.urgency}
                 </span>
@@ -1182,7 +1210,9 @@ function AssistantModal({ onClose, notify, sel }) {
                   </ul>
                 </div>
               )}
-              <div className="alert alert-warn" style={{ marginTop: 10 }}>{guide.disclaimer}</div>
+              <div className="alert alert-warn" style={{ marginTop: 10 }}>
+                该建议仅供医生判断是否需要<b>转科、会诊或收入院</b>使用；是否转科由接诊医生决定。
+              </div>
               <div className="tiny muted">
                 结果来源：{SOURCE_LABEL[guide.source] || '内置规则'}{guide.source === 'fallback' ? '（AI 暂不可用，已自动降级）' : ''}
               </div>
@@ -1430,5 +1460,160 @@ function UsersModal({ onClose, notify, me }) {
         </Modal>
       )}
     </>
+  )
+}
+
+const ADMIT_DEPTS = ['内科', '心血管内科', '神经内科', '消化内科', '呼吸内科', '外科', '骨科',
+  '儿科', '妇产科', '皮肤科', '眼科', '耳鼻喉科']
+
+/* 收入院申请页签（规范第三条第 2、11 款） */
+function AdmissionTab({ sel, notify, isDoctor, onPrint }) {
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({ toDept: '', ward: '', bed: '', reason: '', diagnosis: '', urgent: false })
+
+  const load = () => {
+    if (!sel) return
+    api.admissions(sel.id).then(setRows).catch(() => setRows([]))
+  }
+  useEffect(() => { setRows(null); load() }, [sel?.id])
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  async function submit() {
+    if (!sel) return notify('请先选择患者', 'warn')
+    if (!form.toDept.trim()) return notify('请选择拟收入院科室', 'warn')
+    if (!form.reason.trim()) return notify('请填写收入院理由', 'warn')
+    setBusy(true)
+    try {
+      await api.createAdmission({ ...form, patientId: sel.id })
+      setForm({ toDept: '', ward: '', bed: '', reason: '', diagnosis: '', urgent: false })
+      load()
+      notify('收入院申请已提交，已传送至住院科')
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel(a) {
+    const reason = window.prompt(`取消收入院申请 ${a.id}，请填写原因：`, '')
+    if (reason === null) return
+    try {
+      await api.cancelAdmission(a.id, reason)
+      load()
+      notify('收入院申请已取消')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  async function admit(a) {
+    if (!window.confirm(`确认 ${a.patient} 已办理 ${a.toDept} 入院手续？`)) return
+    try {
+      await api.admitPatient(a.id)
+      load()
+      notify('已标记为办理入院')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  return (
+    <div>
+      <div className="alert alert-info">
+        <b>规范依据：</b>第三章第 2 款「支持医生处理……收入院等诊疗活动」，第 11 款「自动向有关部门传送……收住院等诊疗信息」。
+        申请提交后记录申请医生与时间，可打印住院证；如需撤销请填写取消原因。
+      </div>
+
+      {isDoctor && sel && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-hd"><h3>新建收入院申请</h3>
+            <span className="tiny muted">当前患者 {sel.name}（{sel.sex} {sel.age} 岁，{sel.dept}）</span>
+          </div>
+          <div className="card-bd">
+            <div className="row2">
+              <div className="field">
+                <label>拟收入院科室 *</label>
+                <select className="input" value={form.toDept} onChange={set('toDept')}>
+                  <option value="">请选择…</option>
+                  {ADMIT_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>拟收入院病区</label>
+                <input className="input" value={form.ward} onChange={set('ward')} placeholder="如 内科一病区" />
+              </div>
+              <div className="field">
+                <label>床号</label>
+                <input className="input" value={form.bed} onChange={set('bed')} placeholder="如 12-3" />
+              </div>
+              <div className="field">
+                <label>入院诊断</label>
+                <input className="input" value={form.diagnosis} onChange={set('diagnosis')} placeholder="如 急性支气管炎" />
+              </div>
+              <div className="field span2">
+                <label>收入院理由 *</label>
+                <textarea className="textarea" rows={2} value={form.reason} onChange={set('reason')}
+                  placeholder="简述病情、需收入院的原因与初步处置意见" />
+              </div>
+            </div>
+            <label className="flex gap6" style={{ fontSize: 12.5, marginTop: 4, cursor: 'pointer' }}>
+              <input type="checkbox" checked={form.urgent} onChange={(e) => setForm((f) => ({ ...f, urgent: e.target.checked }))} />
+              急症收入院（需优先安排床位）
+            </label>
+            <div className="flex gap8" style={{ marginTop: 8 }}>
+              <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? '提交中…' : '提交收入院申请'}</button>
+              <span className="tiny muted">提交后自动传送至住院科并留痕</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="between" style={{ marginBottom: 8 }}>
+        <span className="small muted">收入院申请记录</span>
+        <span className="tiny muted">共 {rows ? rows.length : 0} 条</span>
+      </div>
+      {rows === null ? <div className="empty">加载中…</div>
+        : rows.length === 0 ? <div className="empty">该患者暂无收入院申请</div> : (
+          <div className="table-wrap"><table className="tbl">
+            <thead>
+              <tr>
+                <th>申请时间</th><th>拟入科室</th><th>病区/床号</th><th>入院诊断</th>
+                <th>状态</th><th>申请医生</th><th style={{ textAlign: 'right' }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.id} style={a.status === '已取消' ? { opacity: .6 } : undefined}>
+                  <td className="num tiny">{a.createdAt}</td>
+                  <td>
+                    {a.toDept}
+                    {a.urgent && <span className="tag tag-danger" style={{ marginLeft: 6 }}>急</span>}
+                  </td>
+                  <td className="small">{a.ward || '—'}{a.bed ? ' / ' + a.bed : ''}</td>
+                  <td className="small">{a.diagnosis || '—'}</td>
+                  <td>
+                    <span className={'tag ' + (a.status === '已入院' ? 'tag-ok' : a.status === '已取消' ? 'tag-danger' : 'tag-warn')}>
+                      {a.status}
+                    </span>
+                  </td>
+                  <td className="small">{a.doctor}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button className="btn btn-xs" onClick={() => onPrint(a)}>打印住院证</button>
+                    {isDoctor && a.status === '待入院' && (
+                      <>
+                        <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => admit(a)}>办理入院</button>
+                        <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => cancel(a)}>取消</button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+    </div>
   )
 }

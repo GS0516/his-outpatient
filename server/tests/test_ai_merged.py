@@ -34,19 +34,19 @@ def test_two_modes_in_one_modal():
     src = (Path(__file__).resolve().parents[2] / "web" / "src" / "pages" / "Workstation.jsx").read_text(encoding="utf-8")
     comp = src.split("function AssistantModal(")[1].split("\nfunction ")[0]
     assert "const [mode, setMode] = useState" in comp, "缺少模式状态"
-    assert "问病历" in comp and "智能导引" in comp, "缺少两个模式标签"
+    assert "问病历" in comp and "跨科建议" in comp, "缺少两个模式标签"
     assert "api.triage(text)" in comp, "智能导引未调用 /api/triage"
     assert "api.assistant(question, sel?.id)" in comp, "问病历未带患者上下文"
     assert "fx-tabs" in comp and "fx-tab" in comp, "缺少模式切换 UI"
 
 
 def test_guide_keeps_whitelist_notice():
-    """导引模式要说明结果经白名单校验，且仍显示免责声明。"""
+    """导引模式要说明结果经白名单校验，且仍给出责任边界提示。"""
     from pathlib import Path
     src = (Path(__file__).resolve().parents[2] / "web" / "src" / "pages" / "Workstation.jsx").read_text(encoding="utf-8")
     comp = src.split("function AssistantModal(")[1].split("\nfunction ")[0]
     assert "白名单" in comp, "导引模式未说明白名单约束"
-    assert "guide.disclaimer" in comp, "导引结果未展示免责声明"
+    assert "仅供参考" in comp or "仅供医生判断" in comp, "导引结果缺少责任边界提示"
 
 
 def test_triage_api_still_whitelisted(client, doctor):

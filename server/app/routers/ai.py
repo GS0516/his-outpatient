@@ -25,13 +25,15 @@ URGENCIES = ("普通", "尽快", "急诊")
 
 ASSISTANT_LIMIT, ASSISTANT_WINDOW = 20, 300      # 每账号 5 分钟 20 次
 
-TRIAGE_SYSTEM = """你是三甲医院门诊分诊台的助手。根据患者自述症状，给出就诊科室与紧急程度。
+TRIAGE_SYSTEM = """你是三甲医院门诊的跨科评估助手，服务对象是接诊医生。
+医生需要一个判断依据：这个病人是否可能需要转科、会诊，或收入院。
 只输出一个 JSON 对象，不要输出任何解释文字，字段严格如下：
-{"dept": "科室名", "urgency": "普通|尽快|急诊", "notes": "60字以内就诊提示", "reasons": ["依据1", "依据2"]}
+{"dept": "建议关注的科室", "urgency": "普通|尽快|急诊", "notes": "60字以内的处置提示", "reasons": ["依据1", "依据2"]}
 约束：
 1. dept 只能取以下值之一：%s
 2. urgency 只能是 普通 / 尽快 / 急诊
-3. notes 写就医前注意事项与危险信号，不写诊断、不写药名与剂量
+3. notes 写医生下一步的处置提示（如是否需要会诊、是否需急诊处理、是否考虑收入院），
+   不写诊断结论、不写药名与剂量
 4. reasons 最多 3 条，每条 30 字以内
 5. 信息不足时 dept 取 "全科门诊"，urgency 取 "普通"
 """ % "、".join(ALLOWED_DEPTS)
@@ -85,12 +87,13 @@ def ai_status(user: User = Depends(get_current_user)):
 # ---------------------------------------------------------------- 智能分诊
 @router.post("/triage")
 async def triage(payload: TriageIn, user: User = Depends(get_current_user)):
+    """跨科评估：是否需要转科、会诊或收入院（供医生判断，非挂号导诊）。"""
     text = (payload.symptoms or "").strip()
     if not text:
         return fallback("未提供症状描述。")
 
     if llm.enabled():
-        data = await llm.chat_json(TRIAGE_SYSTEM, f"患者自述：{text}\n请给出 JSON 结果。", max_tokens=400)
+        data = await llm.chat_json(TRIAGE_SYSTEM, f"医生记录的患者情况：{text}\n请给出 JSON 结果。", max_tokens=400)
         checked = normalize_triage(data) if data else None
         if checked:
             return {**checked, "disclaimer": DISCLAIMER, "source": "llm", "model": llm.MODEL}

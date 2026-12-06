@@ -27,6 +27,20 @@ class Base(DeclarativeBase):
 # 新增列时在这里登记，启动时自动补齐；表不存在时（首次建库）直接跳过。
 COLUMN_MIGRATIONS: dict[str, dict[str, str]] = {
     "users": {"phone": "VARCHAR(20) DEFAULT ''"},
+    "admissions": {
+        "visit_id": "VARCHAR(32) DEFAULT ''",
+        "from_dept": "VARCHAR(64) DEFAULT ''",
+        "to_dept": "VARCHAR(64) DEFAULT ''",
+        "ward": "VARCHAR(64) DEFAULT ''",
+        "bed": "VARCHAR(32) DEFAULT ''",
+        "reason": "TEXT DEFAULT ''",
+        "diagnosis": "TEXT DEFAULT ''",
+        "urgent": "BOOLEAN DEFAULT 0",
+        "doctor": "VARCHAR(64) DEFAULT ''",
+        "cancel_reason": "TEXT DEFAULT ''",
+        "canceled_by": "VARCHAR(64) DEFAULT ''",
+        "canceled_at": "VARCHAR(32) DEFAULT ''",
+    },
 }
 
 

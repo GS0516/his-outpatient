@@ -166,6 +166,29 @@ class Exam(Base):
     created_at = Column(String(32), default="")
 
 
+class Admission(Base):
+    """收入院申请（规范第三条第 2 款：支持……收入院等诊疗活动；
+    第 11 款：传送……收住院等诊疗信息）。"""
+    __tablename__ = "admissions"
+    id = Column(String(32), primary_key=True)
+    patient_id = Column(String(32), ForeignKey("patients.id"), index=True)
+    patient_name = Column(String(64), default="")
+    visit_id = Column(String(32), ForeignKey("visits.id"), index=True)
+    from_dept = Column(String(64), default="")            # 申请科室
+    to_dept = Column(String(64), default="")              # 拟收入院科室
+    ward = Column(String(64), default="")                 # 拟收入院病区
+    bed = Column(String(32), default="")                  # 床号
+    reason = Column(Text, default="")                     # 收入院理由（病情摘要）
+    diagnosis = Column(Text, default="")                  # 入院诊断
+    urgent = Column(Boolean, default=False)              # 是否有急症
+    status = Column(String(16), default="待入院")          # 待入院 / 已入院 / 已取消
+    doctor = Column(String(64), default="")               # 申请医生
+    created_at = Column(String(32), default="")
+    cancel_reason = Column(Text, default="")
+    canceled_by = Column(String(64), default="")
+    canceled_at = Column(String(32), default="")
+
+
 class Template(Base):
     __tablename__ = "templates"
     id = Column(String(32), primary_key=True)

@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 from ..catalog import EXAM_ITEMS, ICD, LAB_ITEMS
 from ..db import get_db
-from ..models import Drug, Exam, LabOrder, Material, Patient, Prescription, RxItem, Template, Treatment, User, Visit
-from ..schemas import ItemIn, TemplateIn, VisitIn, VoidIn
+from ..demo_data import NON_CLINICAL_DEPTS
+from ..models import (Admission, Drug, Exam, LabOrder, Material, Patient, Prescription,
+                         RxItem, Template, Treatment, User, Visit)
+from ..schemas import AdmissionCancelIn, AdmissionIn, ItemIn, TemplateIn, VisitIn, VoidIn
 from ..security import audit, get_current_user, require_roles
 from ..services import (apply_stock, check_stock, diagnosis_text, money, price_entries,
                         review)
@@ -382,3 +384,108 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
         "examsPending": db.query(Exam).filter(Exam.patient_id.in_(ids),
                                               Exam.status == "待检查").count() if ids else 0,
     }
+
+# ---------------------------------------------------------------- 收入院申请
+ADMISSION_STATUS = ("待入院", "已入院", "已取消")
+
+
+def admission_dict(a: Admission) -> dict:
+    return {
+        "id": a.id, "patientId": a.patient_id, "patient": a.patient_name,
+        "visitId": a.visit_id, "fromDept": a.from_dept, "toDept": a.to_dept,
+        "ward": a.ward, "bed": a.bed, "reason": a.reason, "diagnosis": a.diagnosis,
+        "urgent": bool(a.urgent), "status": a.status, "doctor": a.doctor,
+        "createdAt": a.created_at, "cancelReason": a.cancel_reason,
+        "canceledBy": a.canceled_by, "canceledAt": a.canceled_at,
+    }
+
+
+@router.get("/admissions")
+def list_admissions(patient_id: str | None = None, limit: int = 100,
+                    user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """收入院申请列表；带 patient_id 时只看该患者（受科室隔离约束）。"""
+    q = db.query(Admission)
+    if patient_id:
+        accessible_patient(db, user, patient_id)
+        q = q.filter(Admission.patient_id == patient_id)
+    else:
+        ids = [row[0] for row in scoped_patients(db, user).with_entities(Patient.id).all()]
+        q = q.filter(Admission.patient_id.in_(ids)) if ids else q.filter(False)
+    return [admission_dict(a) for a in
+            q.order_by(Admission.id.desc()).limit(max(1, min(limit, 500))).all()]
+
+
+@router.post("/admissions", status_code=201)
+def create_admission(payload: AdmissionIn, request: Request,
+                     user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """提交收入院申请。
+
+    规范第三条第 2 款支持收入院诊疗活动、第 11 款要求传送收住院信息，
+    故此处记录申请医生、时间、入院诊断与拟收入院科室，并写审计留痕。
+    """
+    patient = accessible_patient(db, user, payload.patient_id)
+    if payload.to_dept.strip() in NON_CLINICAL_DEPTS:
+        raise HTTPException(status_code=400,
+                            detail=f"「{payload.to_dept.strip()}」不是收住院科室")
+
+    # 关联本次门诊（若已提交病历），便于传送与追溯
+    visit = (db.query(Visit)
+             .filter(Visit.patient_id == patient.id, Visit.status == "已提交")
+             .order_by(Visit.id.desc()).first())
+
+    stamp = datetime.now()
+    adm = Admission(
+        id="AD" + new_suffix(), patient_id=patient.id, patient_name=patient.name,
+        visit_id=visit.id if visit else "", from_dept=user.dept or patient.dept,
+        to_dept=payload.to_dept.strip(), ward=payload.ward.strip(), bed=payload.bed.strip(),
+        reason=payload.reason.strip(), diagnosis=payload.diagnosis.strip(),
+        urgent=bool(payload.urgent), status="待入院", doctor=user.name,
+        created_at=stamp.strftime("%Y-%m-%d %H:%M"),
+    )
+    db.add(adm)
+    audit(db, user, "提交收入院申请", "admission", adm.id,
+          f"{patient.name} · 拟入 {adm.to_dept}{('（' + adm.ward + '）') if adm.ward else ''}"
+          f"{' · 急症' if adm.urgent else ''}；理由：{adm.reason[:60]}", request)
+    db.commit()
+    db.refresh(adm)
+    return admission_dict(adm)
+
+
+@router.post("/admissions/{aid}/cancel")
+def cancel_admission(aid: str, payload: AdmissionCancelIn, request: Request,
+                     user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """取消收入院申请（作废须留原因与操作人）。"""
+    adm = db.get(Admission, aid)
+    if not adm:
+        raise HTTPException(status_code=404, detail="收入院申请不存在")
+    accessible_patient(db, user, adm.patient_id)        # 跨科室 → 404
+    if adm.status != "待入院":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许取消：{adm.status}")
+    adm.status = "已取消"
+    adm.cancel_reason = payload.reason or "未填写原因"
+    adm.canceled_by = user.name
+    adm.canceled_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    audit(db, user, "取消收入院申请", "admission", adm.id,
+          f"{adm.patient_name} · {adm.cancel_reason}", request)
+    db.commit()
+    db.refresh(adm)
+    return admission_dict(adm)
+
+
+@router.post("/admissions/{aid}/admit")
+def admit_patient(aid: str, request: Request,
+                  user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """确认收入院（由医生标记已办理入院手续）。"""
+    adm = db.get(Admission, aid)
+    if not adm:
+        raise HTTPException(status_code=404, detail="收入院申请不存在")
+    accessible_patient(db, user, adm.patient_id)
+    if adm.status != "待入院":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许办理入院：{adm.status}")
+    adm.status = "已入院"
+    audit(db, user, "办理收入院", "admission", adm.id,
+          f"{adm.patient_name} · {adm.to_dept}{(' ' + adm.ward) if adm.ward else ''}"
+          f"{(' ' + adm.bed) if adm.bed else ''}", request)
+    db.commit()
+    db.refresh(adm)
+    return admission_dict(adm)
