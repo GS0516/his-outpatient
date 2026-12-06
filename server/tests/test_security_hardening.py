@@ -79,6 +79,29 @@ def test_security_headers(client):
     assert h["Referrer-Policy"] == "no-referrer"
 
 
+def test_entry_html_not_cached(client):
+    """入口页必须完全禁止缓存。
+
+    背景：曾因发版时删错 bundle，浏览器缓存了「引用一个不存在 CSS」的
+    index.html，导致用户长期看到无样式的页面。no-store 让浏览器每次
+    都重新下载入口页，从根上避免复用坏引用。
+    """
+    h = client.get("/").headers
+    cc = h.get("Cache-Control", "")
+    assert "no-store" in cc, f"入口页应禁止缓存，实际：{cc}"
+    assert "no-cache" in cc
+
+
+def test_hashed_assets_cached_long(client):
+    """带内容哈希的静态资源可以长缓存。"""
+    idx = client.get("/").text
+    import re
+    m = re.search(r'/assets/[^"\']+\.css', idx)
+    assert m, "index.html 未引用 CSS"
+    h = client.get(m.group(0)).headers
+    assert "immutable" in h.get("Cache-Control", "")
+
+
 def test_audit_bad_date_is_400(client, admin):
     assert client.get("/api/admin/audit", params={"date": "notadate"}, headers=admin).status_code == 400
 
