@@ -238,6 +238,31 @@ export default function Workstation({ user, onLogout }) {
     setTimeout(() => w.print(), 300)
   }
 
+  /* 打印手术申请单 */
+  function printSurgery(s) {
+    const body = `<h2>手 术 申 请 单</h2>
+      <p style="text-align:center;font-size:12px;color:#555;margin-top:-6px">门诊医生工作站 · 手术申请（申请号 ${s.id}）</p>
+      <table><tbody>
+        <tr><th style="width:110px">姓名</th><td>${s.patient}</td><th style="width:110px">申请科室</th><td>${s.dept || '—'}</td></tr>
+        <tr><th>拟施手术</th><td>${s.name}</td><th>手术部位</th><td>${s.part || '—'}</td></tr>
+        <tr><th>手术类别</th><td>${s.kind}${s.elective ? '' : '（急诊）'}</td><th>拟麻醉方式</th><td>${s.anes || '—'}</td></tr>
+        <tr><th>术前诊断</th><td colspan="3">${s.preop || '—'}</td></tr>
+        <tr><th>手术指征</th><td colspan="3" style="min-height:60px;vertical-align:top">${s.indication}</td></tr>
+        ${s.plan ? `<tr><th>拟施手术方式</th><td colspan="3">${s.plan}</td></tr>` : ''}
+      </tbody></table>
+      <div class="sign"><span>申请医师：${s.doctor}</span><span>申请时间：${s.createdAt}</span></div>
+      <p style="margin-top:26px;font-size:11px;color:#666">本申请单由门诊医生工作站生成并传送至手术室，手术安排以手术室通知为准。</p>`
+    const w = window.open('', '_blank', 'width=820,height=900')
+    if (!w) return notify('浏览器拦截了打印窗口', 'warn')
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>手术申请单</title>
+      <style>body{font-family:"Microsoft YaHei",sans-serif;padding:28px;font-size:13px;line-height:1.8;color:#111}
+      h2{text-align:center;letter-spacing:.2em;font-size:18px}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:14px}
+      td,th{border:1px solid #bbb;padding:6px 8px;text-align:left}.sign{display:flex;justify-content:flex-end;gap:50px;margin-top:32px}</style>
+      </head><body>${body}</body></html>`)
+    w.document.close()
+    setTimeout(() => w.print(), 300)
+  }
+
   /* 打印住院证（收入院申请） */
   function printAdmission(a) {
     const body = `<h2>住 院 证</h2>
