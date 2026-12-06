@@ -21,25 +21,37 @@ router = APIRouter(prefix="/api", tags=["clinic"])
 def scoped_patients(db: Session, user: User):
     """按角色收敛患者可见范围（行级权限）。
 
-    - doctor：本科室患者 + 分派给本人的患者 + 尚未分派的公共队列
+    - doctor：全院候诊队列（状态为「待诊」者尚未接诊，属公共分诊池）
+             + 本科室患者 + 分派给本人的患者
     - admin ：只读全量（审计/管理需要），但无任何写权限（由 require_roles 保证）
     - 其他角色：不可见
+
+    为什么要放行「待诊」：待诊表示还没接诊，病历尚未产生临床内容，
+    本就是分诊台面向全院的公共队列；接诊完成后记录才落到具体科室，
+    跨科室读取已完成病历仍会被拦截。
     """
     q = db.query(Patient)
     if user.role == "admin":
         return q
     if user.role == "doctor":
-        return q.filter(or_(Patient.dept == user.dept,
-                            Patient.doctor == user.name,
-                            Patient.doctor == ""))
+        return q.filter(or_(Patient.status == "待诊",
+                            Patient.dept == user.dept,
+                            Patient.doctor == user.name))
     return q.filter(False)          # 其他角色：空集（当前模型只有 doctor/admin）
 
 
-def accessible_patient(db: Session, user: User, pid: str) -> Patient:
-    """越权与不存在统一返回 404，避免通过状态码枚举患者编号。"""
+def accessible_patient(db: Session, user: User, pid: str, *, for_history: bool = False):
+    """越权与不存在统一返回 404，避免通过状态码枚举患者编号。
+
+    for_history=True 时更严格：只允许读本科室/本人患者的**历史病历**，
+    即使该患者当前仍在「待诊」也不能跨科室翻他以前的记录。
+    """
     p = scoped_patients(db, user).filter(Patient.id == pid).first()
     if not p:
         raise HTTPException(status_code=404, detail="患者不存在或不在您的接诊范围")
+    if for_history and user.role == "doctor":
+        if p.dept != user.dept and p.doctor != user.name:
+            raise HTTPException(status_code=404, detail="患者不存在或不在您的接诊范围")
     return p
 
 
@@ -131,7 +143,7 @@ def patient(pid: str, user: User = Depends(get_current_user), db: Session = Depe
 
 @router.get("/patients/{pid}/history")
 def history(pid: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    patient_row = accessible_patient(db, user, pid)
+    patient_row = accessible_patient(db, user, pid, for_history=True)
     pid = patient_row.id
     visits = db.query(Visit).filter(Visit.patient_id == pid).order_by(Visit.date.desc()).all()
     rxs = db.query(Prescription).filter(Prescription.patient_id == pid).all()
@@ -143,7 +155,7 @@ def history(pid: str, user: User = Depends(get_current_user), db: Session = Depe
 
 @router.get("/patients/{pid}/trend")
 def trend(pid: str, code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    accessible_patient(db, user, pid)
+    accessible_patient(db, user, pid, for_history=True)
     points = []
     for lab in db.query(LabOrder).filter(LabOrder.patient_id == pid).all():
         for r in lab.results or []:

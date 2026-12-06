@@ -146,7 +146,7 @@ async def assistant(payload: AssistantIn, request: Request,
 
     ctx = ""
     if payload.patient_id:
-        patient = accessible_patient(db, user, payload.patient_id)   # 越权/不存在统一 404
+        patient = accessible_patient(db, user, payload.patient_id, for_history=True)
         ctx = patient_context(patient, history(pid=patient.id, user=user, db=db))
 
     if not llm.enabled():
