@@ -94,14 +94,20 @@ export default function Workstation({ user, onLogout }) {
         const last = h.visits[0]
         if (last) {
           const rx = h.prescriptions.find((r) => r.visitId === last.id) || null
-          setLocked({ visit: last, prescription: rx, labs: h.labs.filter((l) => l.visitId === last.id), exams: h.exams.filter((e) => e.visitId === last.id) })
+          // 处方已作废 → 不锁定，允许医生重新开方；仅「待收费」的处方才锁定
+          const rxVoided = rx && rx.status === '已作废'
+          if (!rxVoided) {
+            setLocked({ visit: last, prescription: rx, labs: h.labs.filter((l) => l.visitId === last.id), exams: h.exams.filter((e) => e.visitId === last.id) })
+          } else {
+            setLocked(null)
+          }
           setDraft({
             complaint: last.complaint || '', present: last.present || '', past: last.past || '',
             exam: last.exam || '', note: last.note || '', diags: last.diags || [],
-            items: (rx?.items || []).map((i) => ({ code: i.code, qty: i.qty, usage: i.usage, days: 3, freq: 'bid' })),
+            items: rxVoided ? [] : (rx?.items || []).map((i) => ({ code: i.code, qty: i.qty, usage: i.usage, days: 3, freq: 'bid' })),
             treatments: [], materials: [], labs: [], exams: [],
           })
-          setReview((r) => ({ ...r, total: last.total }))
+          setReview(rxVoided ? { total: 0, issues: [], lines: [] } : (r) => ({ ...r, total: last.total }))
         }
       }).catch(() => {})
     }
@@ -162,11 +168,16 @@ export default function Workstation({ user, onLogout }) {
       type: 'void', title: `作废处方 · ${rx.id}`,
       onOk: async (reason) => {
         try {
-          await api.voidRx(rx.id, reason)
-          setLocked({ ...locked, prescription: { ...rx, status: '已作废', voidReason: reason } })
+          const res = await api.voidRx(rx.id, reason)
           setModal(null)
+          // 作废即解锁：清除锁定态并回到可编辑界面，医生可重新开方
+          setLocked(null)
+          setDraft(emptyDraft(sel))
+          setReview({ total: 0, issues: [], lines: [] })
+          setTab('emr')
           notify('处方已作废，可重新开立')
           api.history(sel.id).then(setHistory).catch(() => {})
+          loadPatients(queueTab)
         } catch (e) {
           notify(e.message, 'danger')
         }

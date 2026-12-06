@@ -95,12 +95,30 @@ def test_docs_enabled_in_dev(client):
 
 
 def test_visit_id_unique_under_burst(client, doctor):
-    """同一秒内连续提交不能撞主键（原实现 14 位秒级 + 两位随机，冲突即 500）。"""
+    """同一秒内连续提交不能撞主键（原实现 14 位秒级 + 两位随机，冲突即 500）。
+
+    同一患者已有待收费处方时，后续提交会被 409 拦下（规范要求先作废才能重开），
+    这里先清掉该患者名下所有待收费处方，再做「提交 → 作废 → 再提交」的压测。
+    """
+    pid = "P202611001"
+
+    # 清场：作废该患者名下所有待收费处方
+    h = client.get(f"/api/patients/{pid}/history", headers=doctor)
+    if h.status_code == 200:
+        for rx in h.json().get("prescriptions", []):
+            if rx.get("status") == "待收费":
+                client.post(f"/api/prescriptions/{rx['id']}/void",
+                            json={"reason": "压测清场"}, headers=doctor)
+
     ids = set()
     for _ in range(5):
         r = client.post("/api/visits", json={
-            "patientId": "P202611001", "complaint": "压测主诉", "diagnoses": ["J06.900"],
+            "patientId": pid, "complaint": "压测主诉", "diagnoses": ["J06.900"],
             "items": [{"code": "Y0007", "qty": 1}]}, headers=doctor)
         assert r.status_code == 201, r.text
         ids.add(r.json()["visit"]["id"])
+        rx_id = r.json()["prescription"]["id"]
+        v = client.post(f"/api/prescriptions/{rx_id}/void",
+                        json={"reason": "压测清理"}, headers=doctor)
+        assert v.status_code == 200, v.text
     assert len(ids) == 5

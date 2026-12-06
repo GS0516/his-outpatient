@@ -185,6 +185,15 @@ def create_visit(payload: VisitIn, request: Request,
     if not payload.diagnoses:
         raise HTTPException(status_code=400, detail="请至少录入一条诊断")
 
+    # 已有「待收费」处方时不允许再开：必须先作废原处方才能重开（规范第三条第 5 款）
+    pending_rx = db.query(Prescription).filter(
+        Prescription.patient_id == patient.id,
+        Prescription.status == "待收费").count()
+    if pending_rx:
+        raise HTTPException(
+            status_code=409,
+            detail="该患者已有待收费处方，请先作废原处方后再重新开方")
+
     for t in payload.treatments:
         t.kind = "treat"
     for m in payload.materials:
@@ -260,13 +269,33 @@ def void_prescription(rx_id: str, payload: VoidIn, request: Request,
     accessible_patient(db, user, rx.patient_id)          # 非接诊范围 → 404，禁止跨科室作废
     if rx.status != "待收费":
         raise HTTPException(status_code=409, detail=f"该处方状态不允许作废：{rx.status}")
+
     rx.status = "已作废"
     rx.void_reason = payload.reason or "未填写原因"
     rx.void_by = user.name
     rx.void_at = datetime.now().strftime("%Y-%m-%d %H:%M")
-    audit(db, user, "作废处方", "prescription", rx.id, payload.reason, request)
+    db.flush()          # 先把状态落库，下面的统计才不会把本张算作「待收费」
+
+    # 处方作废后，把患者退回候诊队列，医生才能重新接诊开方（规范第三条第 5 款：
+    # 一经确认不得更改，同时提供作废功能；作废即解锁）。
+    patient = db.get(Patient, rx.patient_id)
+    reopened = False
+    if patient and patient.status == "已完成":
+        # 该患者名下已无「待收费」处方时，说明当前这次已经作废干净 → 退回待诊
+        pending = db.query(Prescription).filter(
+            Prescription.patient_id == patient.id,
+            Prescription.status == "待收费").count()
+        if pending == 0:
+            patient.status = "待诊"
+            reopened = True
+
+    audit(db, user, "作废处方", "prescription", rx.id,
+          f"{rx.void_reason}；患者状态{'退回待诊' if reopened else '保持已完成'}", request)
     db.commit()
-    return rx_dict(rx)
+    result = rx_dict(rx)
+    result["patientStatus"] = patient.status if patient else ""
+    result["reopened"] = reopened
+    return result
 
 
 # ---------------------------------------------------------------- 模板
