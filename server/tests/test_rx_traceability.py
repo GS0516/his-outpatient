@@ -66,4 +66,4 @@ def test_frontend_shows_rx_history():
     assert "历次处方（含已作废）" in src, "缺少历次处方列表"
     assert "r.voidReason" in src, "处方列表未展示作废原因"
     assert "r.voidBy" in src, "处方列表未展示作废人"
-    assert "history.prescriptions" in src or "history.prescriptions ||" in src, "未读取历史里的处方数组"
+    assert "prescriptions || []" in src, "未读取历史里的处方数组"

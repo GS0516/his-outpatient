@@ -404,9 +404,9 @@ export default function Workstation({ user, onLogout }) {
                           ['treat', '处置/材料', draft.treatments.length + draft.materials.length],
                           ['apply', '检查检验', draft.labs.length + draft.exams.length],
                           ['history', '历次就诊', '']].map(([k, label, cnt]) => (
-                          <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => { setTab(k); if (k === 'history') loadHistory() }}>
-                            {label}{cnt !== '' && <span className="cnt">{cnt}</span>}
-                          </button>
+                            <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
+                              {label}{cnt !== '' && <span className="cnt">{cnt}</span>}
+                            </button>
                         ))}
                       </div>
                       <div className="card-bd">
@@ -525,11 +525,6 @@ export default function Workstation({ user, onLogout }) {
       )}
     </div>
   )
-
-  function loadHistory() {
-    if (!sel) return
-    api.history(sel.id).then(setHistory).catch(() => {})
-  }
 
   function openAudit() {
     api.audit().then((rows) => setModal({ type: 'audit', rows })).catch((e) => notify(e.message, 'danger'))
@@ -736,14 +731,40 @@ function ApplyTab({ draft, patch, dicts }) {
 function HistoryTab({ history, dicts, patient }) {
   const [code, setCode] = useState('L01')
   const [trend, setTrend] = useState(null)
-  useEffect(() => {
-    if (!history) return
-    api.trend(patient.id, code).then(setTrend).catch(() => {})
-  }, [code, history, patient.id])
+  // 自己按当前患者拉历史：父组件的 history 可能来自上一次请求（竞态），
+  // 这里以 patient.id 为准，切换患者即重新加载。
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
 
-  if (!history) return <div className="empty">加载中…</div>
-  const visits = history.visits || []
-  const rxs = (history.prescriptions || []).slice().sort(
+  useEffect(() => {
+    if (!patient) return undefined
+    let alive = true
+    setLoading(true)
+    setErr('')
+    api.history(patient.id)
+      .then((h) => { if (alive) setData(h) })
+      .catch((e) => { if (alive) { setData(null); setErr(e.message) } })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [patient?.id])
+
+  useEffect(() => {
+    if (!data || !patient) return
+    api.trend(patient.id, code).then(setTrend).catch(() => {})
+  }, [code, data, patient?.id])
+
+  if (!patient) return <div className="empty">请先选择患者</div>
+  const h = data || history
+  if (!h) {
+    return (
+      <div className="empty">
+        {err ? `加载失败：${err}` : (loading ? '加载中…' : '暂无历史数据')}
+      </div>
+    )
+  }
+  const visits = h.visits || []
+  const rxs = (h.prescriptions || []).slice().sort(
     (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
   return (
     <div>
