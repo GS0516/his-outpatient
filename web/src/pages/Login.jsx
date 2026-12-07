@@ -133,14 +133,14 @@ export default function Login({ onLogin, onHome }) {
             </div>
 
             <div className="demo">
-              <div className="demo-title">演示账号{DEMO_FILL ? '（点击一键填入）' : '（点击填入用户名）'}</div>
+              <div className="demo-title">演示账号（点击一键填入）</div>
               <div className="demo-grid">
                 {DEMO.map((d) => (
                   <button type="button" key={d.u} className="demo-item"
                     onClick={() => {
                       setUsername(d.u)
                       setPassword(d.p)
-                      setError(d.p ? '' : '演示口令不随页面下发，请输入管理员提供的密码')
+                      setError('')
                     }}>
                     <b>{d.name}</b>
                     <span>{d.u} · {d.desc}</span>
@@ -159,7 +159,7 @@ export default function Login({ onLogin, onHome }) {
                         onClick={() => {
                           setUsername(d.username)
                           setPassword(DEMO_FILL ? 'Doctor@123' : '')
-                          setError(DEMO_FILL ? '' : '演示口令不随页面下发，请输入管理员提供的密码')
+                          setError('')
                         }}>
                         <b>{d.dept}</b>
                         <span>{d.name} · {d.username}</span>
