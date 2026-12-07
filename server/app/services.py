@@ -42,20 +42,63 @@ def check_stock(db: Session, lines: list[dict]) -> list[dict]:
     return short
 
 
-def apply_stock(db: Session, lines: list[dict], sign: int = -1) -> None:
+def apply_stock(db: Session, lines: list[dict], sign: int = -1, *,
+               lock: bool = False) -> list[dict]:
     """扣减（sign=-1）或回补（sign=+1）药品库存。
 
     只在「待收费」阶段占用——药房实际发药属于第十章，本系统按开方占用、
     作废回退，保证同张处方不会重复扣减。
+
+    lock=True 时使用条件更新 `UPDATE ... WHERE stock >= qty` 原子扣减：
+    由数据库保证「判定余量」与「扣减」是一步，多个医生同时开方时
+    只有一条能成功，其余收到影响行数为 0 而被判定为库存不足。
+    （SQLite 不支持 SELECT ... FOR UPDATE，故用条件更新替代行锁。）
     """
+    short: list[dict] = []
     for l in lines:
         if l.get("kind") != "drug":
             continue
-        drug = db.get(Drug, l.get("code"))
-        if drug is None:
+        code = l.get("code")
+        qty = int(l.get("qty") or 0)
+        if not lock:
+            drug = db.get(Drug, code)
+            if drug is None:
+                continue
+            drug.stock = max(0, (drug.stock or 0) + qty * sign)
             continue
-        qty = int(l.get("qty") or 0) * sign
-        drug.stock = max(0, (drug.stock or 0) + qty)
+
+        if sign < 0:
+            # 原子条件扣减：库存不足时影响 0 行
+            res = db.query(Drug).filter(Drug.code == code, Drug.stock >= qty).update(
+                {Drug.stock: Drug.stock - qty}, synchronize_session=False)
+            if not res:
+                drug = db.get(Drug, code)
+                short.append({"code": code,
+                              "name": (drug.generic if drug else code),
+                              "need": qty, "stock": (drug.stock if drug else 0)})
+        else:
+            db.query(Drug).filter(Drug.code == code).update(
+                {Drug.stock: Drug.stock + qty}, synchronize_session=False)
+    return short
+
+
+class StockShortage(Exception):
+    """库存不足：携带不足明细。"""
+
+    def __init__(self, short: list[dict]):
+        self.short = short
+        super().__init__("库存不足")
+
+
+def reserve_stock(db: Session, lines: list[dict]) -> None:
+    """占用库存（提交处方时调用）：加行锁 + 校验 + 扣减，一步完成。
+
+    不足时抛 StockShortage，调用方转成 409。
+    """
+    short = apply_stock(db, lines, sign=-1, lock=True)
+    if short:
+        raise StockShortage(short)
+
 
 
 def price_entries(db: Session, entries) -> tuple[list[dict], float, list[dict]]:

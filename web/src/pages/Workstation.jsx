@@ -945,19 +945,24 @@ function LockedCard({ locked, patient, onPrint, onVoid, isDoctor }) {
 
 function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
   const [q, setQ] = useState('')
-  // 库存是服务端实时数据：字典是打开工作台时取的快照，开方后不会自动更新，
-  // 这里每次打开选药弹窗都重新拉一次，并结合草稿里已开的量算出「剩余可开」。
+  // 库存必须实时取：字典是打开工作台时的快照，多医生同时开方时快照会过期，
+  // 导致两人看到不同的库存。改用 /api/drugs/stock 每次实时查库。
   const [stockMap, setStockMap] = useState(null)
+  const [stockAt, setStockAt] = useState('')
   useEffect(() => {
     let alive = true
-    api.dicts().then((d) => {
+    const load = () => api.drugStock().then((d) => {
       if (!alive) return
       const map = {}
       ;(d.drugs || []).forEach((x) => { map[x.code] = x.stock })
       setStockMap(map)
+      setStockAt(d.serverTime || '')
       onStock && onStock(map)
     }).catch(() => {})
-    return () => { alive = false }
+    load()
+    // 弹窗开着时定期刷新，多人开方时也能看到最新库存
+    const timer = setInterval(load, 5000)
+    return () => { alive = false; clearInterval(timer) }
   }, [onStock])
 
   const usedMap = useMemo(() => {
@@ -972,9 +977,14 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
   return (
     <div>
       <input className="input" placeholder="输入药品名 / 别名 / 编码…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      {sel && <div className="tiny muted" style={{ marginTop: 6 }}>
-        当前患者 {sel.name}　本单已开：{Object.keys(usedMap).length} 种
-      </div>}
+      <div className="flex gap8" style={{ marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        {sel && <span className="tiny muted">
+          当前患者 {sel.name}　本单已开：{Object.keys(usedMap).length} 种
+        </span>}
+        <span className="tiny muted">
+          库存实时更新{stockAt ? ` · ${stockAt.slice(11)}` : ''}
+        </span>
+      </div>
       <div className="pick-list" style={{ marginTop: 10 }}>
         {rows.map((d) => {
           const stock = liveOf(d)
@@ -1826,8 +1836,24 @@ function ConsultModal({ dicts, onClose }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  // 库存与咨询信息都实时取，避免多人开方时看到过期数据
+  const [live, setLive] = useState(null)
+  const [stockAt, setStockAt] = useState('')
 
-  const rows = (dicts?.drugs || []).filter((d) =>
+  useEffect(() => {
+    let alive = true
+    const load = () => api.drugStock().then((d) => {
+      if (!alive) return
+      setLive(d.drugs || [])
+      setStockAt(d.serverTime || '')
+    }).catch(() => {})
+    load()
+    const timer = setInterval(load, 5000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [])
+
+  const source = live && live.length ? live : (dicts?.drugs || [])
+  const rows = source.filter((d) =>
     !q || (d.name + d.generic + d.code + (d.trade || '')).toLowerCase().includes(q.toLowerCase()))
 
   async function load(c) {
@@ -1853,6 +1879,9 @@ function ConsultModal({ dicts, onClose }) {
       <div className="flex gap8" style={{ marginBottom: 8 }}>
         <input className="input" placeholder="输入药品名 / 编码查询…" value={q}
           onChange={(e) => setQ(e.target.value)} autoFocus />
+        <span className="tiny muted" style={{ whiteSpace: 'nowrap' }}>
+          库存实时更新{stockAt ? ` · ${stockAt.slice(11)}` : ''}
+        </span>
       </div>
       <div className="pick-list" style={{ maxHeight: 190, overflowY: 'auto' }}>
         {rows.slice(0, 40).map((d) => (

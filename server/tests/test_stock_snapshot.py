@@ -48,15 +48,22 @@ def test_stock_changes_after_submit_then_refetch(client, doctor):
 
 
 def test_frontend_picker_refetches_stock():
-    """前端源码断言：选药弹窗要重新拉字典拿实时库存，并显示剩余可开。"""
+    """前端源码断言：选药弹窗要用实时库存接口，不是字典快照。"""
     from pathlib import Path
     src = (Path(__file__).resolve().parents[2] / "web" / "src" / "pages" / "Workstation.jsx").read_text(encoding="utf-8")
 
-    picker = src.split("function DrugPicker(")[1].split("\n}")[0]
-    assert "api.dicts()" in picker, "选药弹窗未重新拉取字典（库存会是旧快照）"
+    picker = src.split("function DrugPicker(")[1].split("\nfunction ")[0]
+    assert "api.drugStock()" in picker, "选药弹窗未使用实时库存接口"
     assert "setStockMap" in picker
     assert "剩余可开" in picker, "未显示剩余可开数量"
     assert "usedMap" in picker, "未结合本单已开数量计算剩余"
+    # 弹窗开着时要定时刷新，多人开方也能看到最新库存
+    assert "setInterval" in picker, "弹窗未定时刷新库存"
+
+    # 用药咨询同样要实时
+    consult = src.split("function ConsultModal(")[1].split("\nfunction ")[0]
+    assert "api.drugStock()" in consult, "用药咨询未使用实时库存接口"
+    assert "库存实时更新" in consult, "用药咨询未标注库存更新时间"
 
     # 父组件要用实时库存做拦截
     assert "onStock={setLiveStock}" in src, "父组件未接收实时库存"

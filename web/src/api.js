@@ -52,6 +52,7 @@ export const api = {
   cancelSurgery: (id, reason) => request(`/api/surgeries/${id}/cancel`, { method: 'POST', body: { reason } }),
   scheduleSurgery: (id) => request(`/api/surgeries/${id}/schedule`, { method: 'POST' }),
   drugConsult: (code) => request(`/api/drugs/${code}/consult`),
+  drugStock: () => request('/api/drugs/stock'),
   review: (payload) => request('/api/review', { method: 'POST', body: payload }),
   createVisit: (payload) => request('/api/visits', { method: 'POST', body: payload }),
   voidRx: (id, reason) => request(`/api/prescriptions/${id}/void`, { method: 'POST', body: { reason } }),

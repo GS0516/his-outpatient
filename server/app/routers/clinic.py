@@ -16,8 +16,8 @@ from ..schemas import (AdmissionCancelIn, AdmissionIn, ItemIn, SurgeryCancelIn,
                          SurgeryIn, TemplateIn, VisitIn, VoidIn)
 from ..security import (audit, doctor_level, get_current_user, require_level,
                          require_roles)
-from ..services import (apply_stock, check_stock, diagnosis_text, money, price_entries,
-                        review)
+from ..services import (StockShortage, apply_stock, diagnosis_text, money, price_entries,
+                        reserve_stock, review)
 
 router = APIRouter(prefix="/api", tags=["clinic"])
 
@@ -212,12 +212,6 @@ def create_visit(payload: VisitIn, request: Request,
     if errors:
         raise HTTPException(status_code=400, detail="明细有误：" + "；".join(e["reason"] for e in errors))
 
-    # 库存余量校验：避免开出超卖处方（药房发药属第十章，这里只做开方前校验）
-    short = check_stock(db, lines)
-    if short:
-        detail = "；".join(f"{s['name']} 需 {s['need']}、仅剩 {s['stock']}" for s in short)
-        raise HTTPException(status_code=409, detail=f"库存不足：{detail}")
-
     stamp = datetime.now()
     suffix = new_suffix()
     visit_id = "V" + suffix
@@ -255,8 +249,15 @@ def create_visit(payload: VisitIn, request: Request,
                         item=e.item, part=e.part, status="待检查", created_at=stamp.strftime("%Y-%m-%d %H:%M")))
 
         patient.status = "已完成"
-        # 占用药品库存（待收费阶段占用，作废时回退）
-        apply_stock(db, lines, sign=-1)
+        # 占用药品库存：条件更新原子扣减，避免多医生同时开方超卖
+        # （药房发药属第十章，此处按开方占用、作废回退）
+        try:
+            reserve_stock(db, lines)
+        except StockShortage as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="库存不足：" + "；".join(
+                    f"{s['name']} 需 {s['need']}、仅剩 {s['stock']}" for s in exc.short))
         audit(db, user, "提交门诊病历与处方", "visit", visit_id,
               f"{diag}；明细 {len(lines)} 项，合计 {total}；检验 {len(payload.labs)}、检查 {len(payload.exams)}",
               request)
@@ -587,6 +588,31 @@ def schedule_surgery(sid: str, request: Request,
     return surgery_dict(sg)
 
 # ---------------------------------------------------------------- 用药咨询
+@router.get("/drugs/stock")
+def drugs_stock(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """实时库存（只查库存，不返回整个字典）。
+
+    选药弹窗与用药咨询都改用这个接口：字典是打开工作台时的快照，
+    多人同时开方时快照会过期，导致看到的库存与实际不符。
+    这里每次都实时查库，并带上服务端时间便于前端判断新鲜度。
+    """
+    rows = db.query(Drug.code, Drug.generic, Drug.trade, Drug.spec, Drug.form,
+                    Drug.unit, Drug.price, Drug.ins, Drug.stock, Drug.allergen,
+                    Drug.max_dose, Drug.dose_unit, Drug.usage, Drug.indication,
+                    Drug.contra).order_by(Drug.code).all()
+    return {
+        "serverTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "drugs": [{
+            "code": r[0],
+            "name": r[1] + (f"（{r[2]}）" if r[2] else ""),
+            "generic": r[1], "trade": r[2] or "", "spec": r[3], "form": r[4],
+            "unit": r[5], "price": r[6], "ins": r[7], "stock": r[8],
+            "allergen": r[9] or "", "maxDose": r[10], "doseUnit": r[11] or "",
+            "usage": r[12] or "", "indication": r[13] or "", "contra": r[14] or "",
+        } for r in rows],
+    }
+
+
 @router.get("/drugs/{code}/consult")
 def drug_consult(code: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """药品咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等）。
