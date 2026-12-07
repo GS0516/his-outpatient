@@ -77,6 +77,23 @@ export default function Workstation({ user, onLogout }) {
     api.dashboard().then(setKpi).catch(() => {})
   }
 
+  const openKpiDetail = (label, kind) => {
+    setModal({ type: 'kpiDetail', title: label, kind, rows: null, loading: true })
+    const fetches = kind === 'labs'
+      ? Promise.all([api.dashboardDetail('labs'), api.dashboardDetail('exams')])
+      : api.dashboardDetail(kind).then((rows) => [rows])
+    fetches
+      .then((parts) => {
+        const rows = kind === 'labs'
+          ? [...parts[0].map((r) => ({ ...r, _t: 'lab' })), ...parts[1].map((r) => ({ ...r, _t: 'exam' }))]
+          : parts[0]
+        setModal({ type: 'kpiDetail', title: label, kind, rows, loading: false })
+      })
+      .catch((e) => {
+        setModal({ type: 'kpiDetail', title: label, kind, rows: [], loading: false, err: e.message })
+      })
+  }
+
   useEffect(() => {
     loadPatients(queueTab)
     setLocked(null)
@@ -368,13 +385,14 @@ export default function Workstation({ user, onLogout }) {
 
           <div className="kpis">
             {[
-              ['待诊', kpi?.waiting, '人', '#0f9d92'],
-              ['已完成', kpi?.done, '人', '#2563eb'],
-              ['今日就诊', kpi?.visitsToday, '次', '#7c3aed'],
-              ['待收费处方', kpi?.rxPending, '张', '#c2740a'],
-              ['待检验/检查', (kpi ? (kpi.labsPending || 0) + (kpi.examsPending || 0) : null), '项', '#0e7490'],
-            ].map(([label, value, unit, color], i) => (
-              <div className="kpi" key={label}>
+              ['待诊', kpi?.waiting, '人', '#0f9d92', null],
+              ['已完成', kpi?.done, '人', '#2563eb', null],
+              ['今日就诊', kpi?.visitsToday, '次', '#7c3aed', 'visits'],
+              ['待收费处方', kpi?.rxPending, '张', '#c2740a', 'prescriptions'],
+              ['待检验/检查', (kpi ? (kpi.labsPending || 0) + (kpi.examsPending || 0) : null), '项', '#0e7490', 'labs'],
+            ].map(([label, value, unit, color, kind], i) => (
+              <div className={'kpi' + (kind ? ' kpi--link' : '')} key={label}
+                onClick={() => kind && openKpiDetail(label, kind)}>
                 <div className="l">{label}</div>
                 <div className="v" style={{ color }}>{value ?? '—'}<small>{unit}</small></div>
                 <svg className="kpi__spark" width="54" height="18" viewBox="0 0 54 18" aria-hidden>
@@ -603,6 +621,9 @@ export default function Workstation({ user, onLogout }) {
       {modal?.type === 'import' && <ImportModal onClose={() => setModal(null)} notify={notify} />}
       {modal?.type === 'assistant' && <AssistantModal onClose={() => setModal(null)} notify={notify} sel={sel} />}
       {modal?.type === 'consult' && <ConsultModal dicts={dicts} onClose={() => setModal(null)} />}
+      {modal?.type === 'kpiDetail' && (
+        <KpiDetailModal modal={modal} onClose={() => setModal(null)} onPick={setSel} />
+      )}
 
       {toast && (
         <div style={{ position: 'fixed', right: 18, top: 18, zIndex: 120, background: '#fff', border: '1px solid var(--line-2)', boxShadow: 'var(--shadow)', borderRadius: 10, padding: '10px 14px', fontSize: 13 }}
@@ -619,6 +640,88 @@ export default function Workstation({ user, onLogout }) {
 }
 
 /* ================================================================== 子组件 */
+
+function KpiDetailModal({ modal, onClose, onPick }) {
+  const { title, kind, rows, loading, err } = modal
+
+  const statusTag = (s) => {
+    const tone = s.includes('待') || s.includes('检验中') ? 'tag-warn' : 'tag'
+    return <span className={'tag ' + tone}>{s}</span>
+  }
+
+  const renderBody = () => {
+    if (loading) return <div className="empty">加载中…</div>
+    if (err) return <div className="alert alert-danger">{err}</div>
+    if (!rows || rows.length === 0) return <div className="empty"><b>暂无记录</b></div>
+
+    if (kind === 'visits') {
+      return (
+        <table className="tbl">
+          <thead><tr><th>患者</th><th>时间</th><th>诊断</th><th>金额</th><th>状态</th></tr></thead>
+          <tbody>
+            {rows.map((v) => (
+              <tr key={v.id}>
+                <td><button className="lnk" onClick={() => { onPick?.({ id: v.patientId }); onClose() }}>{v.patient}</button></td>
+                <td>{v.time || ''}</td>
+                <td>{v.diagnosis || '—'}</td>
+                <td>¥{(v.total ?? 0).toFixed(2)}</td>
+                <td>{statusTag(v.status)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+
+    if (kind === 'prescriptions') {
+      return (
+        <table className="tbl">
+          <thead><tr><th>患者</th><th>诊断</th><th>药品数</th><th>金额</th><th>开单医生</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td><button className="lnk" onClick={() => { onPick?.({ id: r.patientId }); onClose() }}>{r.patient}</button></td>
+                <td>{r.diagnosis || '—'}</td>
+                <td>{(r.items || []).length} 种</td>
+                <td>¥{(r.total ?? 0).toFixed(2)}</td>
+                <td>{r.doctor || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )
+    }
+
+    // labs / exams（待检验/检查，合并展示）
+    return (
+      <table className="tbl">
+        <thead><tr><th>患者</th><th>类型</th><th>项目</th><th>状态</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const isLab = r._t === 'lab'
+            const itemText = isLab
+              ? (r.items || []).map((x) => x.name || x.code || x).join('、') || '—'
+              : `${r.item || ''}${r.part ? '（' + r.part + '）' : ''}`
+            return (
+              <tr key={r.id}>
+                <td><button className="lnk" onClick={() => { onPick?.({ id: r.patientId }); onClose() }}>{r.patient || '—'}</button></td>
+                <td>{isLab ? '检验' : '检查'}</td>
+                <td>{itemText}</td>
+                <td>{statusTag(r.status)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    )
+  }
+
+  return (
+    <Modal title={title} width={720} onClose={onClose}>
+      {renderBody()}
+    </Modal>
+  )
+}
 
 function EmrTab({ draft, patch, dicts }) {
   return (

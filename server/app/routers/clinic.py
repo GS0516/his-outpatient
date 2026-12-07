@@ -397,6 +397,45 @@ def dashboard(user: User = Depends(get_current_user), db: Session = Depends(get_
                                               Exam.status == "待检查").count() if ids else 0,
     }
 
+
+@router.get("/dashboard/detail")
+def dashboard_detail(kind: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """KPI 卡片的明细列表，供「今日就诊 / 待收费处方 / 待检验检查」点击后浏览查看。
+
+    均受科室隔离约束，只返回当前医生可见患者的相关记录。
+    """
+    ids = [row[0] for row in scoped_patients(db, user).with_entities(Patient.id).all()]
+    if not ids:
+        return []
+
+    if kind == "visits":
+        today = datetime.now().strftime("%Y-%m-%d")
+        rows = (db.query(Visit).filter(Visit.date == today, Visit.patient_id.in_(ids))
+                .order_by(Visit.time.desc()).all())
+        return [visit_dict(v) for v in rows]
+
+    if kind == "prescriptions":
+        rows = (db.query(Prescription).filter(Prescription.patient_id.in_(ids),
+                                              Prescription.status == "待收费")
+                .order_by(Prescription.created_at.desc()).all())
+        return [rx_dict(r) for r in rows]
+
+    if kind == "labs":
+        rows = (db.query(LabOrder).filter(LabOrder.patient_id.in_(ids),
+                                          LabOrder.status.in_(["待采样", "检验中"]))
+                .order_by(LabOrder.created_at.desc()).all())
+        names = {p.id: p.name for p in db.query(Patient).filter(Patient.id.in_(ids)).all()}
+        return [{**lab_dict(l), "patient": names.get(l.patient_id, "")} for l in rows]
+
+    if kind == "exams":
+        rows = (db.query(Exam).filter(Exam.patient_id.in_(ids),
+                                      Exam.status == "待检查")
+                .order_by(Exam.created_at.desc()).all())
+        names = {p.id: p.name for p in db.query(Patient).filter(Patient.id.in_(ids)).all()}
+        return [{**exam_dict(e), "patient": names.get(e.patient_id, "")} for e in rows]
+
+    raise HTTPException(status_code=400, detail=f"未知的明细类型：{kind}")
+
 # ---------------------------------------------------------------- 收入院申请
 ADMISSION_STATUS = ("待入院", "已入院", "已取消")
 

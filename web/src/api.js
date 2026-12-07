@@ -64,6 +64,7 @@ export const api = {
   saveTemplate: (payload) => request('/api/templates', { method: 'POST', body: payload }),
   deleteTemplate: (id) => request(`/api/templates/${id}`, { method: 'DELETE' }),
   dashboard: () => request('/api/dashboard'),
+  dashboardDetail: (kind) => request(`/api/dashboard/detail?kind=${kind}`),
   audit: (params = {}) => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
     return request(`/api/admin/audit${q ? `?${q}` : ''}`)

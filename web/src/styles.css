@@ -421,6 +421,15 @@ body {
 .kpi .v { letter-spacing: -.02em; }
 .kpi__spark { position: absolute; right: 10px; bottom: 8px; opacity: .5; }
 .kpi__spark path { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linecap: round; }
+.kpi--link { cursor: pointer; }
+.kpi--link:hover .v { text-decoration: underline; text-underline-offset: 4px; }
+.kpi--link::before {
+  content: ""; position: absolute; top: 10px; right: 10px; width: 6px; height: 6px;
+  border-right: 2px solid var(--muted); border-top: 2px solid var(--muted);
+  transform: rotate(45deg); opacity: .5;
+}
+.lnk { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font-size: inherit; }
+.lnk:hover { text-decoration: underline; }
 
 /* ---------------- 队列与表格 ---------------- */
 .q-item { transition: background .18s ease, border-color .18s ease, transform .18s ease; }
