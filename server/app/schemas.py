@@ -14,6 +14,8 @@ class ApiModel(BaseModel):
 class LoginIn(ApiModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+    captcha_id: str = Field(default="", max_length=64)
+    captcha_code: str = Field(default="", max_length=8)
 
 
 class ItemIn(ApiModel):

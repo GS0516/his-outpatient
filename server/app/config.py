@@ -13,3 +13,8 @@ IS_PROD = ENV in ("prod", "production")
 # 生产环境是否暴露 /docs、/redoc、/openapi.json（默认关闭）
 EXPOSE_DOCS = _flag("EXPOSE_DOCS") in ("1", "true", "yes", "on")
 DOCS_ENABLED = EXPOSE_DOCS or not IS_PROD
+
+# 登录人机验证（图形验证码）：生产默认开启，开发默认关闭。
+# 可用 CAPTCHA_ENABLED=1/0 显式覆盖（如演示环境想开、或本地想测）。
+_captcha = _flag("CAPTCHA_ENABLED")
+CAPTCHA_ENABLED = (_captcha in ("1", "true", "yes", "on")) if _captcha else IS_PROD

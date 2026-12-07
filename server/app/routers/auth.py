@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import ratelimit, sms
+from .. import captcha, ratelimit, sms
+from ..config import CAPTCHA_ENABLED
 from ..db import get_db
 from ..demo_data import DEPT_DOCTORS
 from ..models import User
@@ -12,6 +13,13 @@ from ..security import (audit, create_token, doctor_level, get_current_user, has
                         password_problem, verify_password)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.get("/captcha")
+def get_captcha():
+    """签发图形验证码（人机验证）。返回 captchaId 与 SVG 图片 data URI。"""
+    captcha_id, svg = captcha.issue()
+    return {"captchaId": captcha_id, "svg": svg}
 
 
 def user_dict(u: User) -> dict:
@@ -42,6 +50,10 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
             detail=f"登录失败次数过多，请 {max(1, remain // 60)} 分钟后再试",
             headers={"Retry-After": str(remain)},
         )
+
+    # 人机验证：验证码一次性校验，错误即拒绝（不计入口令失败次数，避免锁死正常用户）
+    if CAPTCHA_ENABLED and not captcha.verify(payload.captcha_id, payload.captcha_code):
+        raise HTTPException(status_code=400, detail="验证码错误或已过期，请重新输入")
 
     user = db.query(User).filter(func.lower(User.username) == payload.username.strip().lower()).first()
     if user is None or not verify_password(payload.password, user.password_hash):

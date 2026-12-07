@@ -26,9 +26,19 @@ export default function Login({ onLogin, onHome }) {
   const [busy, setBusy] = useState(false)
   const [showReset, setShowReset] = useState(false)
   const [deptAccounts, setDeptAccounts] = useState([])
+  const [captchaId, setCaptchaId] = useState('')
+  const [captchaSvg, setCaptchaSvg] = useState('')
+  const [captchaCode, setCaptchaCode] = useState('')
+
+  const refreshCaptcha = () => {
+    api.getCaptcha()
+      .then((r) => { setCaptchaId(r.captchaId); setCaptchaSvg(r.svg); setCaptchaCode('') })
+      .catch(() => {})
+  }
 
   useEffect(() => {
     api.demoAccounts().then(setDeptAccounts).catch(() => setDeptAccounts([]))
+    refreshCaptcha()
   }, [])
 
   async function submit(e) {
@@ -36,15 +46,18 @@ export default function Login({ onLogin, onHome }) {
     setError('')
     setNotice('')
     if (!username || !password) { setError('请输入用户名与密码'); return }
+    if (!captchaCode.trim()) { setError('请输入验证码'); return }
     setBusy(true)
     try {
-      const data = await api.login(username.trim(), password)
+      const data = await api.login(username.trim(), password, captchaId, captchaCode.trim())
       setToken(data.token)
       onLogin(data)
     } catch (err) {
       if (err.status === 429 || err.status === 403) setError(err.message)
-      else setError('用户名或密码错误')
+      else setError(err.message || '用户名或密码错误')
       setPassword('')
+      setCaptchaCode('')
+      refreshCaptcha()
     } finally {
       setBusy(false)
     }
@@ -117,6 +130,17 @@ export default function Login({ onLogin, onHome }) {
               <label htmlFor="p">密码</label>
               <input id="p" className="input" type="password" autoComplete="current-password" value={password}
                 onChange={(e) => setPassword(e.target.value)} placeholder="请输入密码" />
+            </div>
+            <div className="field">
+              <label htmlFor="c">验证码</label>
+              <div className="captcha-row">
+                <input id="c" className="input captcha-input" value={captchaCode}
+                  onChange={(e) => setCaptchaCode(e.target.value.toUpperCase())}
+                  placeholder="请输入验证码" maxLength={4} autoComplete="off" />
+                <button type="button" className="captcha-img" title="点击刷新验证码" onClick={refreshCaptcha}>
+                  {captchaSvg ? <img src={captchaSvg} alt="验证码" /> : <span className="captcha-loading">加载中</span>}
+                </button>
+              </div>
             </div>
 
             {error && <div className="alert alert-danger lp-err">{error}</div>}
