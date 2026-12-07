@@ -93,6 +93,39 @@ def migrate() -> None:
             if rows:
                 log.warning("迁移：按职称回填 %d 个账号的权限等级", len(rows))
 
+    _ensure_pending_rx_unique_index(tables)
+
+
+# 同一患者只能有一张「待收费」处方（并发防护，由数据库强制）
+_PENDING_RX_INDEX = "CREATE UNIQUE INDEX IF NOT EXISTS uq_prescriptions_pending_per_patient " \
+                   "ON prescriptions (patient_id) WHERE status = '待收费'"
+
+
+def _ensure_pending_rx_unique_index(tables: set[str]) -> None:
+    if "prescriptions" not in tables:
+        return
+    with engine.begin() as conn:
+        # 先清理违规数据：同一患者多张待收费处方时，保留最早的一张，其余作废
+        dupes = conn.execute(text("""
+            SELECT patient_id, COUNT(*) FROM prescriptions
+            WHERE status = '待收费' GROUP BY patient_id HAVING COUNT(*) > 1
+        """)).fetchall()
+        for patient_id, cnt in dupes:
+            keep = conn.execute(text(
+                "SELECT id FROM prescriptions WHERE patient_id=:pid AND status='待收费' "
+                "ORDER BY id LIMIT 1"), {"pid": patient_id}).fetchone()[0]
+            conn.execute(text(
+                "UPDATE prescriptions SET status='已作废', void_reason='迁移清理：同患者存在多张待收费处方', "
+                "void_by='system', void_at=CURRENT_TIMESTAMP "
+                "WHERE patient_id=:pid AND status='待收费' AND id != :keep"),
+                {"pid": patient_id, "keep": keep})
+            log.warning("迁移：患者 %s 存在 %s 张待收费处方，保留 %s 并作废其余", patient_id, cnt, keep)
+        try:
+            conn.execute(text(_PENDING_RX_INDEX))
+            log.info("迁移：已确保「同一患者仅一张待收费处方」唯一索引")
+        except Exception as exc:                       # 存量数据仍冲突时记录并跳过
+            log.warning("迁移：创建待收费处方唯一索引失败：%s", exc)
+
 
 def get_db():
     db = SessionLocal()

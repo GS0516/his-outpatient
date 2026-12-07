@@ -1,7 +1,7 @@
 """ORM 模型：门诊医生工作站（第三章）相关实体。"""
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, text
 from sqlalchemy.orm import relationship
 
 from .db import Base
@@ -127,6 +127,14 @@ class Prescription(Base):
     void_at = Column(String(32), default="")
     created_at = Column(String(32), default="")
     items = relationship("RxItem", backref="prescription", cascade="all, delete-orphan", lazy="selectin")
+
+    # 同一患者同时只能存在一张「待收费」处方。
+    # 用部分唯一索引（partial index）由数据库强制：并发提交时第二个事务
+    # 会因唯一约束失败而被拒绝，杜绝出现两张并存的有效处方。
+    __table_args__ = (
+        Index("uq_prescriptions_pending_per_patient", "patient_id",
+              unique=True, sqlite_where=text("status = '待收费'")),
+    )
 
 
 class RxItem(Base):

@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..catalog import EXAM_ITEMS, ICD, INTERACTIONS, LAB_ITEMS
@@ -265,6 +266,14 @@ def create_visit(payload: VisitIn, request: Request,
     except HTTPException:
         db.rollback()
         raise
+    except IntegrityError as exc:
+        # 唯一索引拦截：同一患者并发提交出了第二张待收费处方
+        db.rollback()
+        if "uq_prescriptions_pending_per_patient" in str(exc.orig) or "prescriptions.patient_id" in str(exc.orig):
+            raise HTTPException(
+                status_code=409,
+                detail="该患者刚刚已由另一位医生开方，请先作废原处方后再重新开方")
+        raise HTTPException(status_code=500, detail=f"提交失败：{exc}")
     except Exception as exc:  # 事务回滚，避免半条记录
         db.rollback()
         raise HTTPException(status_code=500, detail=f"提交失败：{exc}")
