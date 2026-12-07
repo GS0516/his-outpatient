@@ -85,6 +85,41 @@ def test_void_then_reopen_full_cycle(client, doctor, admin):
     assert final["status"] == "待诊"
 
 
+def test_void_cascades_labs_and_exams(client, doctor):
+    """作废处方应联动作废同次就诊下的检验单与检查单（不再残留孤儿单）。"""
+    rows = client.get("/api/patients", headers=doctor).json()
+    patient = next((p for p in rows if p["status"] == "待诊"), None)
+    if not patient:
+        pytest.skip("演示库中暂无待诊患者")
+
+    # 提交带检验 + 检查的就诊
+    r = client.post("/api/visits", json=visit_payload(
+        patient["id"], labs=["L01", "L05"], exams=[{"item": "胸部正位DR", "part": "胸部"}]), headers=doctor)
+    assert r.status_code == 201, r.text
+    rx_id = r.json()["prescription"]["id"]
+    visit_id = r.json()["visit"]["id"]
+
+    # 作废前：本次就诊的检验/检查单应是待采样/待检查
+    hist = client.get(f"/api/patients/{patient['id']}/history", headers=doctor).json()
+    my_labs = [l for l in hist["labs"] if l["visitId"] == visit_id]
+    my_exams = [e for e in hist["exams"] if e["visitId"] == visit_id]
+    assert my_labs and all(l["status"] == "待采样" for l in my_labs)
+    assert my_exams and all(e["status"] == "待检查" for e in my_exams)
+
+    # 作废处方
+    v = client.post(f"/api/prescriptions/{rx_id}/void", json={"reason": "联动作废测试"}, headers=doctor)
+    assert v.status_code == 200, v.text
+    assert v.json()["labsVoided"] >= 2
+    assert v.json()["examsVoided"] >= 1
+
+    # 作废后：本次就诊的检验/检查单应变为「已作废」
+    hist2 = client.get(f"/api/patients/{patient['id']}/history", headers=doctor).json()
+    my_labs2 = [l for l in hist2["labs"] if l["visitId"] == visit_id]
+    my_exams2 = [e for e in hist2["exams"] if e["visitId"] == visit_id]
+    assert my_labs2 and all(l["status"] == "已作废" for l in my_labs2)
+    assert my_exams2 and all(e["status"] == "已作废" for e in my_exams2)
+
+
 def test_void_requires_reason(client, doctor):
     """作废必须写原因（可留空但会记默认文案，不阻断）。"""
     rows = client.get("/api/patients", headers=doctor).json()

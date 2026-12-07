@@ -325,6 +325,19 @@ def void_prescription(rx_id: str, payload: VoidIn, request: Request,
         visit.status = "已作废"
         visit_voided = True
 
+    # 联动作废本次就诊下的检验单与检查单：它们与处方、就诊同生共死，
+    # 否则作废后仍会残留「待采样/待检查」的孤儿单，KPI「待检验/检查」也不会减少。
+    labs_voided = exams_voided = 0
+    if rx.visit_id:
+        labs_voided = db.query(LabOrder).filter(
+            LabOrder.visit_id == rx.visit_id,
+            LabOrder.status.in_(["待采样", "检验中"])).update(
+            {"status": "已作废"}, synchronize_session=False)
+        exams_voided = db.query(Exam).filter(
+            Exam.visit_id == rx.visit_id,
+            Exam.status == "待检查").update(
+            {"status": "已作废"}, synchronize_session=False)
+
     # 该患者若无「已提交」的就诊记录，说明这次门诊已整体作废
     if patient and patient.status == "已完成":
         active = db.query(Visit).filter(
@@ -335,12 +348,15 @@ def void_prescription(rx_id: str, payload: VoidIn, request: Request,
 
     audit(db, user, "作废处方", "prescription", rx.id,
           f"{rx.void_reason}；就诊{'同步作废' if visit_voided else '未动'}；"
+          f"检验作废 {labs_voided}、检查作废 {exams_voided}；"
           f"患者状态{'退回待诊' if reopened else '保持已完成'}", request)
     db.commit()
     result = rx_dict(rx)
     result["patientStatus"] = patient.status if patient else ""
     result["reopened"] = reopened
     result["visitVoided"] = visit_voided
+    result["labsVoided"] = labs_voided
+    result["examsVoided"] = exams_voided
     return result
 
 
