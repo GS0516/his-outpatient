@@ -12,9 +12,9 @@ from ..catalog import EXAM_ITEMS, ICD, INTERACTIONS, LAB_ITEMS
 from ..db import get_db
 from ..demo_data import NON_CLINICAL_DEPTS
 from ..models import (Admission, Drug, Exam, LabOrder, Material, Patient, Prescription,
-                         RxItem, Surgery, Template, Treatment, User, Visit)
+                         RxItem, Surgery, Template, Transfer, Treatment, User, Visit)
 from ..schemas import (AdmissionCancelIn, AdmissionIn, ItemIn, SurgeryCancelIn,
-                         SurgeryIn, TemplateIn, VisitIn, VoidIn)
+                         SurgeryIn, TemplateIn, TransferCancelIn, TransferIn, VisitIn, VoidIn)
 from ..security import (audit, doctor_level, get_current_user, require_level,
                          require_roles)
 from ..services import (StockShortage, apply_stock, diagnosis_text, money, price_entries,
@@ -595,6 +595,128 @@ def schedule_surgery(sid: str, request: Request,
     db.commit()
     db.refresh(sg)
     return surgery_dict(sg)
+
+# ---------------------------------------------------------------- 转科申请
+TRANSFER_STATUS = ("待接收", "已接收", "已取消")
+
+
+def transfer_dict(t: Transfer) -> dict:
+    return {
+        "id": t.id, "patientId": t.patient_id, "patient": t.patient_name,
+        "visitId": t.visit_id, "fromDept": t.from_dept, "toDept": t.to_dept,
+        "reason": t.reason, "diagnosis": t.diagnosis, "note": t.note,
+        "status": t.status, "doctor": t.doctor, "createdAt": t.created_at,
+        "cancelReason": t.cancel_reason, "canceledBy": t.canceled_by, "canceledAt": t.canceled_at,
+        "receivedBy": t.received_by, "receivedAt": t.received_at,
+    }
+
+
+@router.get("/transfers")
+def list_transfers(patient_id: str | None = None, limit: int = 100,
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """转科申请列表；带 patient_id 时只看该患者（受科室隔离约束）。"""
+    q = db.query(Transfer)
+    if patient_id:
+        accessible_patient(db, user, patient_id)
+        q = q.filter(Transfer.patient_id == patient_id)
+    else:
+        ids = [row[0] for row in scoped_patients(db, user).with_entities(Patient.id).all()]
+        q = q.filter(Transfer.patient_id.in_(ids)) if ids else q.filter(False)
+    return [transfer_dict(t) for t in
+            q.order_by(Transfer.id.desc()).limit(max(1, min(limit, 500))).all()]
+
+
+@router.post("/transfers", status_code=201)
+def create_transfer(payload: TransferIn, request: Request,
+                    user: User = Depends(require_level("主治医师")), db: Session = Depends(get_db)):
+    """提交转科申请。
+
+    规范第三条第 2 款支持跨科诊疗活动、第 11 款要求传送转科诊疗信息，
+    故此处记录转出/转入科室、申请医生、时间与转科理由，并写审计留痕。
+    转科属跨科流转的高阶操作，需主治医师及以上开立。
+    """
+    patient = accessible_patient(db, user, payload.patient_id)
+    to_dept = payload.to_dept.strip()
+    if to_dept in NON_CLINICAL_DEPTS:
+        raise HTTPException(status_code=400,
+                            detail=f"「{to_dept}」不是接诊科室，不能转入")
+    if to_dept == (user.dept or patient.dept):
+        raise HTTPException(status_code=400,
+                            detail=f"患者已在 {to_dept} 就诊，无需转科")
+
+    # 关联本次门诊（若已提交病历），便于传送与追溯
+    visit = (db.query(Visit)
+             .filter(Visit.patient_id == patient.id, Visit.status == "已提交")
+             .order_by(Visit.id.desc()).first())
+
+    stamp = datetime.now()
+    tr = Transfer(
+        id="TR" + new_suffix(), patient_id=patient.id, patient_name=patient.name,
+        visit_id=visit.id if visit else "", from_dept=user.dept or patient.dept,
+        to_dept=to_dept, reason=payload.reason.strip(), diagnosis=payload.diagnosis.strip(),
+        note=payload.note.strip(), status="待接收", doctor=user.name,
+        created_at=stamp.strftime("%Y-%m-%d %H:%M"),
+    )
+    db.add(tr)
+    audit(db, user, "提交转科申请", "transfer", tr.id,
+          f"{patient.name} · {tr.from_dept} → {tr.to_dept}；理由：{tr.reason[:60]}", request)
+    db.commit()
+    db.refresh(tr)
+    return transfer_dict(tr)
+
+
+@router.post("/transfers/{tid}/cancel")
+def cancel_transfer(tid: str, payload: TransferCancelIn, request: Request,
+                    user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """取消转科申请（须留原因与操作人）。"""
+    tr = db.get(Transfer, tid)
+    if not tr:
+        raise HTTPException(status_code=404, detail="转科申请不存在")
+    accessible_patient(db, user, tr.patient_id)
+    if tr.status != "待接收":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许取消：{tr.status}")
+    tr.status = "已取消"
+    tr.cancel_reason = payload.reason or "未填写原因"
+    tr.canceled_by = user.name
+    tr.canceled_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    audit(db, user, "取消转科申请", "transfer", tr.id,
+          f"{tr.patient_name} · {tr.cancel_reason}", request)
+    db.commit()
+    db.refresh(tr)
+    return transfer_dict(tr)
+
+
+@router.post("/transfers/{tid}/receive")
+def receive_transfer(tid: str, request: Request,
+                     user: User = Depends(require_roles("doctor")), db: Session = Depends(get_db)):
+    """接收转科：由目标科室医生确认，并把患者转到本科室继续接诊。
+
+    仅转入科室的医生能接收；接收后更新患者的科室归属，患者进入目标科室的
+    待诊队列，原病历保留在历次就诊中。
+    """
+    tr = db.get(Transfer, tid)
+    if not tr:
+        raise HTTPException(status_code=404, detail="转科申请不存在")
+    if tr.status != "待接收":
+        raise HTTPException(status_code=409, detail=f"该申请状态不允许接收：{tr.status}")
+    # 只有转入科室的医生才能接收（科室隔离）
+    if user.dept != tr.to_dept:
+        raise HTTPException(status_code=403, detail=f"仅转入科室【{tr.to_dept}】的医生可接收该转科申请")
+
+    patient = db.get(Patient, tr.patient_id)
+    if patient:
+        patient.dept = tr.to_dept
+        patient.doctor = user.name
+        patient.status = "待诊"
+
+    tr.status = "已接收"
+    tr.received_by = user.name
+    tr.received_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    audit(db, user, "接收转科", "transfer", tr.id,
+          f"{tr.patient_name} · {tr.from_dept} → {tr.to_dept}，转入医生 {user.name}", request)
+    db.commit()
+    db.refresh(tr)
+    return transfer_dict(tr)
 
 # ---------------------------------------------------------------- 用药咨询
 @router.get("/drugs/stock")

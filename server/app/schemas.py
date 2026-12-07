@@ -133,6 +133,19 @@ class SurgeryCancelIn(ApiModel):
     reason: str = Field(default="", max_length=500)
 
 
+class TransferIn(ApiModel):
+    """转科申请（规范第三条第 2、11 款）。"""
+    patient_id: str = Field(min_length=1, max_length=32)
+    to_dept: str = Field(min_length=1, max_length=64)      # 转入科室
+    reason: str = Field(min_length=1, max_length=2000)     # 转科理由（必填）
+    diagnosis: str = Field(default="", max_length=500)     # 当前诊断
+    note: str = Field(default="", max_length=1000)         # 补充说明
+
+
+class TransferCancelIn(ApiModel):
+    reason: str = Field(default="", max_length=500)
+
+
 class DrugConsultIn(ApiModel):
     """用药咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等）。"""
     code: str = Field(min_length=1, max_length=16)

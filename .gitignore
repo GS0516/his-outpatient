@@ -26,3 +26,6 @@ Thumbs.db
 tests/.cache/
 coverage/
 
+# WorkBuddy 工作目录（本地工作记忆，不上传仓库）
+.workbuddy/
+

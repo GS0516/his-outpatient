@@ -11,6 +11,7 @@ erDiagram
     DRUG ||--o{ RX_ITEM : "被开具"
     VISIT ||--o{ LAB_ORDER : "检验申请"
     VISIT ||--o{ EXAM : "检查申请"
+    PATIENT ||--o{ TRANSFER : "转科申请"
     USER ||--o{ AUDIT_LOG : "操作留痕"
     USER ||--o{ TEMPLATE : "维护模板"
 
@@ -103,6 +104,19 @@ erDiagram
         string item
         string part "检查部位"
         string status
+        string created_at
+    }
+    TRANSFER {
+        string id PK
+        string patient_id FK
+        string visit_id FK
+        string from_dept "转出科室"
+        string to_dept "转入科室"
+        text reason "转科理由"
+        text diagnosis
+        string status "待接收/已接收/已取消"
+        string doctor "申请医生"
+        string received_by "接收医生"
         string created_at
     }
     TEMPLATE {

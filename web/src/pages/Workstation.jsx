@@ -286,6 +286,30 @@ export default function Workstation({ user, onLogout }) {
     setTimeout(() => w.print(), 300)
   }
 
+  /* 打印转科申请单 */
+  function printTransfer(t) {
+    const body = `<h2>转 科 申 请 单</h2>
+      <p style="text-align:center;font-size:12px;color:#555;margin-top:-6px">门诊医生工作站 · 转科申请（申请号 ${t.id}）</p>
+      <table><tbody>
+        <tr><th style="width:110px">姓名</th><td>${t.patient}</td><th style="width:110px">转出科室</th><td>${t.fromDept || '—'}</td></tr>
+        <tr><th>转入科室</th><td>${t.toDept}</td><th>申请医生</th><td>${t.doctor}</td></tr>
+        <tr><th>当前诊断</th><td colspan="3">${t.diagnosis || '—'}</td></tr>
+        <tr><th>转科理由</th><td colspan="3" style="min-height:70px;vertical-align:top">${t.reason}</td></tr>
+        ${t.note ? `<tr><th>补充说明</th><td colspan="3">${t.note}</td></tr>` : ''}
+      </tbody></table>
+      <div class="sign"><span>申请医师：${t.doctor}</span><span>申请时间：${t.createdAt}</span></div>
+      <p style="margin-top:26px;font-size:11px;color:#666">本申请单由门诊医生工作站生成并传送至转入科室，接收医生确认后患者转入本科室继续诊疗。</p>`
+    const w = window.open('', '_blank', 'width=820,height=900')
+    if (!w) return notify('浏览器拦截了打印窗口', 'warn')
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>转科申请单</title>
+      <style>body{font-family:"Microsoft YaHei",sans-serif;padding:28px;font-size:13px;line-height:1.8;color:#111}
+      h2{text-align:center;letter-spacing:.2em;font-size:18px}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:14px}
+      td,th{border:1px solid #bbb;padding:6px 8px;text-align:left}.sign{display:flex;justify-content:flex-end;gap:50px;margin-top:32px}</style>
+      </head><body>${body}</body></html>`)
+    w.document.close()
+    setTimeout(() => w.print(), 300)
+  }
+
   if (!dicts) return <div className="boot">正在加载字典…</div>
 
   const waitingCount = kpi?.waiting ?? patients.filter((p) => p.status === '待诊').length
@@ -452,6 +476,7 @@ export default function Workstation({ user, onLogout }) {
                           ['apply', '检查检验', draft.labs.length + draft.exams.length],
                           ['surgery', '手术', ''],
                           ['admit', '收入院', ''],
+                          ['transfer', '转科', ''],
                           ['history', '历次就诊', '']].map(([k, label, cnt]) => (
                             <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
                               {label}{cnt !== '' && <span className="cnt">{cnt}</span>}
@@ -480,6 +505,10 @@ export default function Workstation({ user, onLogout }) {
                         {tab === 'admit' && (
                           <AdmissionTab sel={sel} notify={notify} isDoctor={isDoctor}
                             onPrint={printAdmission} />
+                        )}
+                        {tab === 'transfer' && (
+                          <TransferTab sel={sel} notify={notify} isDoctor={isDoctor} user={user}
+                            onPrint={printTransfer} />
                         )}
                         {tab === 'history' && <HistoryTab history={history} dicts={dicts} patient={sel} />}
                       </div>
@@ -1818,6 +1847,149 @@ function SurgeryTab({ sel, notify, isDoctor, onPrint }) {
                         <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => schedule(s)}>排班</button>
                         <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => cancel(s)}>取消</button>
                       </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+    </div>
+  )
+}
+
+/* 转科申请页签（规范第三条第 2、11 款） */
+function TransferTab({ sel, notify, isDoctor, user, onPrint }) {
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({ toDept: '', reason: '', diagnosis: '', note: '' })
+
+  const load = () => {
+    if (!sel) return
+    api.transfers(sel.id).then(setRows).catch(() => setRows([]))
+  }
+  useEffect(() => { setRows(null); load() }, [sel?.id])
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  async function submit() {
+    if (!sel) return notify('请先选择患者', 'warn')
+    if (!form.toDept.trim()) return notify('请选择转入科室', 'warn')
+    if (!form.reason.trim()) return notify('请填写转科理由', 'warn')
+    setBusy(true)
+    try {
+      await api.createTransfer({ ...form, patientId: sel.id })
+      setForm({ toDept: '', reason: '', diagnosis: '', note: '' })
+      load()
+      notify('转科申请已提交，已传送至转入科室')
+    } catch (e) {
+      notify(e.message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel(t) {
+    const reason = window.prompt(`取消转科申请 ${t.id}，请填写原因：`, '')
+    if (reason === null) return
+    try {
+      await api.cancelTransfer(t.id, reason)
+      load()
+      notify('转科申请已取消')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  async function receive(t) {
+    if (!window.confirm(`确认接收 ${t.patient}（${t.fromDept} → ${t.toDept}）并转入本科室接诊？`)) return
+    try {
+      await api.receiveTransfer(t.id)
+      load()
+      notify('已接收转科，患者转入本科室待诊队列')
+    } catch (e) {
+      notify(e.message, 'danger')
+    }
+  }
+
+  return (
+    <div>
+      <div className="alert alert-info">
+        <b>规范依据：</b>第三章第 2 款「支持医生处理……诊疗活动」、第 11 款「自动向有关部门传送……诊疗信息」。
+        由接诊医生发起转科申请，传送至转入科室；转入科室医生接收后患者进入其待诊队列。
+        转科申请须由主治医师及以上开立；如需撤销请填写取消原因。
+      </div>
+
+      {isDoctor && sel && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-hd"><h3>新建转科申请</h3>
+            <span className="tiny muted">当前患者 {sel.name}（{sel.sex} {sel.age} 岁，{sel.dept}）</span>
+          </div>
+          <div className="card-bd">
+            <div className="row2">
+              <div className="field">
+                <label>转入科室 *</label>
+                <select className="input" value={form.toDept} onChange={set('toDept')}>
+                  <option value="">请选择…</option>
+                  {ADMIT_DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label>当前诊断</label>
+                <input className="input" value={form.diagnosis} onChange={set('diagnosis')} placeholder="如 急性阑尾炎" />
+              </div>
+              <div className="field span2">
+                <label>转科理由 *</label>
+                <textarea className="textarea" rows={2} value={form.reason} onChange={set('reason')}
+                  placeholder="简述病情、需转科的专科原因与初步处置意见" />
+              </div>
+              <div className="field span2">
+                <label>补充说明</label>
+                <textarea className="textarea" rows={2} value={form.note} onChange={set('note')}
+                  placeholder="可填写需转入科室重点关注的检查结果、用药情况等（选填）" />
+              </div>
+            </div>
+            <div className="flex gap8" style={{ marginTop: 8 }}>
+              <button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? '提交中…' : '提交转科申请'}</button>
+              <span className="tiny muted">提交后自动传送至转入科室并留痕</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="between" style={{ marginBottom: 8 }}>
+        <span className="small muted">转科申请记录</span>
+        <span className="tiny muted">共 {rows ? rows.length : 0} 条</span>
+      </div>
+      {rows === null ? <div className="empty">加载中…</div>
+        : rows.length === 0 ? <div className="empty">该患者暂无转科申请</div> : (
+          <div className="table-wrap"><table className="tbl">
+            <thead>
+              <tr>
+                <th>申请时间</th><th>转出科室</th><th>转入科室</th><th>当前诊断</th>
+                <th>状态</th><th>申请医生</th><th style={{ textAlign: 'right' }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((t) => (
+                <tr key={t.id} style={t.status === '已取消' ? { opacity: .6 } : undefined}>
+                  <td className="num tiny">{t.createdAt}</td>
+                  <td className="small">{t.fromDept || '—'}</td>
+                  <td className="small">{t.toDept}</td>
+                  <td className="small">{t.diagnosis || '—'}</td>
+                  <td>
+                    <span className={'tag ' + (t.status === '已接收' ? 'tag-ok' : t.status === '已取消' ? 'tag-danger' : 'tag-warn')}>
+                      {t.status}
+                    </span>
+                  </td>
+                  <td className="small">{t.doctor}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button className="btn btn-xs" onClick={() => onPrint(t)}>打印申请单</button>
+                    {isDoctor && t.status === '待接收' && user?.dept === t.toDept && (
+                      <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => receive(t)}>接收</button>
+                    )}
+                    {isDoctor && t.status === '待接收' && (
+                      <button className="btn btn-xs" style={{ marginLeft: 6 }} onClick={() => cancel(t)}>取消</button>
                     )}
                   </td>
                 </tr>

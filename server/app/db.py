@@ -58,6 +58,20 @@ COLUMN_MIGRATIONS: dict[str, dict[str, str]] = {
         "canceled_by": "VARCHAR(64) DEFAULT ''",
         "canceled_at": "VARCHAR(32) DEFAULT ''",
     },
+    "transfers": {
+        "visit_id": "VARCHAR(32) DEFAULT ''",
+        "from_dept": "VARCHAR(64) DEFAULT ''",
+        "to_dept": "VARCHAR(64) DEFAULT ''",
+        "reason": "TEXT DEFAULT ''",
+        "diagnosis": "TEXT DEFAULT ''",
+        "note": "TEXT DEFAULT ''",
+        "doctor": "VARCHAR(64) DEFAULT ''",
+        "cancel_reason": "TEXT DEFAULT ''",
+        "canceled_by": "VARCHAR(64) DEFAULT ''",
+        "canceled_at": "VARCHAR(32) DEFAULT ''",
+        "received_by": "VARCHAR(64) DEFAULT ''",
+        "received_at": "VARCHAR(32) DEFAULT ''",
+    },
 }
 
 

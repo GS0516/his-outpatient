@@ -222,6 +222,32 @@ class Admission(Base):
     canceled_at = Column(String(32), default="")
 
 
+class Transfer(Base):
+    """转科申请（规范第三条第 2 款支持跨科诊疗活动、第 11 款传送转科诊疗信息）。
+
+    由接诊医生发起：把患者从当前科室转到另一临床科室继续诊疗，
+    记录转出/转入科室、转科理由与病情摘要，目标科室医生接诊确认后完成流转。
+    """
+    __tablename__ = "transfers"
+    id = Column(String(32), primary_key=True)
+    patient_id = Column(String(32), ForeignKey("patients.id"), index=True)
+    patient_name = Column(String(64), default="")
+    visit_id = Column(String(32), ForeignKey("visits.id"), index=True)
+    from_dept = Column(String(64), default="")              # 转出科室
+    to_dept = Column(String(64), default="")                # 转入科室
+    reason = Column(Text, default="")                       # 转科理由（病情摘要）
+    diagnosis = Column(Text, default="")                    # 当前诊断
+    note = Column(Text, default="")                         # 补充说明
+    status = Column(String(16), default="待接收")            # 待接收 / 已接收 / 已取消
+    doctor = Column(String(64), default="")                 # 申请医生
+    created_at = Column(String(32), default="")
+    cancel_reason = Column(Text, default="")
+    canceled_by = Column(String(64), default="")
+    canceled_at = Column(String(32), default="")
+    received_by = Column(String(64), default="")            # 接收医生
+    received_at = Column(String(32), default="")
+
+
 class Template(Base):
     __tablename__ = "templates"
     id = Column(String(32), primary_key=True)
