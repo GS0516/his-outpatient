@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Workstation from './pages/Workstation'
-import Registration from './pages/Registration'
 import { api, getToken, setToken } from './api'
 import { CursorFX, usePageFX } from './fx'
 
@@ -66,22 +65,6 @@ export default function App() {
       <Workstation
         user={user}
         onLogout={() => { setToken(''); setUser(null); location.hash = '#/' }}
-      />
-    ) : (
-      <div className="boot">
-        <div className="boot-card">
-          <span className="boot-ring" />
-          <b>正在跳转登录…</b>
-          <small>未检测到有效会话</small>
-        </div>
-      </div>
-    )
-  } else if (route === 'reg') {
-    view = user ? (
-      <Registration
-        user={user}
-        onLogout={() => { setToken(''); setUser(null); location.hash = '#/' }}
-        onBack={() => { location.hash = '#/app' }}
       />
     ) : (
       <div className="boot">

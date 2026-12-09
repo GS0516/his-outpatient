@@ -248,68 +248,6 @@ class Transfer(Base):
     received_at = Column(String(32), default="")
 
 
-class Department(Base):
-    """科室（核心实体 6：名称、位置、简介）。"""
-    __tablename__ = "departments"
-    id = Column(String(32), primary_key=True)
-    name = Column(String(64), nullable=False, unique=True, index=True)
-    location = Column(String(128), default="")             # 位置（楼栋/楼层）
-    intro = Column(Text, default="")                       # 简介
-    active = Column(Boolean, default=True)                 # 是否启用
-
-
-class Schedule(Base):
-    """排班号源（核心实体 7）：某医生某天的号源总量、剩余量、时段——即挂号的「库存」。
-
-    剩余量随挂号扣减；号源总量与剩余量之差即已挂号数。
-    """
-    __tablename__ = "schedules"
-    id = Column(String(32), primary_key=True)
-    doctor_id = Column(String(32), ForeignKey("users.id"), index=True)
-    doctor = Column(String(64), default="")                # 医生姓名（冗余，便于展示）
-    dept = Column(String(64), default="", index=True)      # 所属科室
-    date = Column(String(16), index=True)                  # 排班日期 YYYY-MM-DD
-    period = Column(String(16), default="上午")             # 时段：上午/下午/夜间
-    total = Column(Integer, default=0)                     # 号源总量
-    remaining = Column(Integer, default=0)                 # 剩余号源（挂号的库存）
-    fee = Column(Float, default=0)                         # 挂号费
-    status = Column(String(16), default="可挂号")           # 可挂号 / 已停诊
-    created_at = Column(String(32), default="")
-
-
-class RegOrder(Base):
-    """挂号单（核心实体 3）：患者、医生、时间、状态、号源关联。"""
-    __tablename__ = "reg_orders"
-    id = Column(String(32), primary_key=True)
-    patient_id = Column(String(32), ForeignKey("patients.id"), index=True)
-    patient_name = Column(String(64), default="")
-    schedule_id = Column(String(32), ForeignKey("schedules.id"), index=True)
-    dept = Column(String(64), default="")
-    doctor = Column(String(64), default="")
-    date = Column(String(16), index=True)                  # 就诊日期
-    period = Column(String(16), default="上午")
-    seq = Column(Integer, default=0)                       # 当日序号
-    fee = Column(Float, default=0)                         # 挂号费
-    pay_status = Column(String(16), default="未收费")        # 未收费 / 已收费 / 已退费
-    status = Column(String(16), default="待诊")             # 待诊 / 已就诊 / 已退号
-    created_at = Column(String(32), default="")
-
-
-class Charge(Base):
-    """收费单（核心实体 10）：处方关联、总金额、支付方式、收费员、时间。"""
-    __tablename__ = "charges"
-    id = Column(String(32), primary_key=True)
-    prescription_id = Column(String(32), ForeignKey("prescriptions.id"), index=True)
-    patient_id = Column(String(32), index=True)
-    patient_name = Column(String(64), default="")
-    total = Column(Float, default=0)                       # 总金额（两位小数）
-    pay_method = Column(String(32), default="")            # 现金 / 微信 / 支付宝 / 医保卡 / 银行卡
-    cashier = Column(String(64), default="")               # 收费员
-    cashier_id = Column(String(32), default="")
-    status = Column(String(16), default="已收费")           # 已收费 / 已退费
-    created_at = Column(String(32), default="")
-
-
 class Template(Base):
     __tablename__ = "templates"
     id = Column(String(32), primary_key=True)

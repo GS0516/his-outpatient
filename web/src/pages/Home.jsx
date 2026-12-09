@@ -28,7 +28,7 @@ const TICKER = [
   '门诊病历', 'ICD-10 诊断', '处方笺', '处置单', '卫生材料', '检验申请',
   '检查申请', '合理用药审查', '过敏拦截', '相互作用', '剂量校验', '重复用药',
   '效期管控', '提交锁定', '作废留痕', '审计日志', '药品字典', '科室模板', '费用核算',
-  '挂号号源', '收费退费', '医保类别', '票据打印', '检验趋势', '分级权限', '批量导入', '智能分诊',
+  '医保类别', '票据打印', '检验趋势', '分级权限', '批量导入', '智能分诊',
 ]
 
 const ROLES = [
@@ -289,7 +289,7 @@ export default function Home({ user, onStart }) {
           <div><b>门诊医生工作站</b><small>HIS · OUTPATIENT · v3.1.0</small></div>
         </div>
         <div className="hp-foot__cols">
-          <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>挂号收费</span><span>合理用药审查</span></div>
+          <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>合理用药审查</span><span>效期管控</span></div>
           <div><b>规范</b><span>第三章 1–11 款</span><span>ICD-10</span><span>医保类别</span></div>
           <div><b>保障</b><span>数据院内存储</span><span>分级授权</span><span>操作留痕</span></div>
         </div>

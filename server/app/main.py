@@ -18,7 +18,7 @@ from sqlalchemy import text
 
 from .config import DOCS_ENABLED, IS_PROD
 from .db import Base, SessionLocal, engine, migrate
-from .routers import admin, ai, auth, clinic, registration
+from .routers import admin, ai, auth, clinic
 from .seed import seed, weak_accounts
 
 log = logging.getLogger("his")
@@ -94,7 +94,6 @@ app.include_router(auth.router)
 app.include_router(clinic.router)
 app.include_router(admin.router)
 app.include_router(ai.router)
-app.include_router(registration.router)
 
 
 @app.get("/api/health")

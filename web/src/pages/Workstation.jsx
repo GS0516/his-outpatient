@@ -343,7 +343,6 @@ export default function Workstation({ user, onLogout }) {
         </div>
         <nav className="side-nav">
           <button className="nav-item on"><span>▤</span><span className="label">门诊医生工作站</span></button>
-          <button className="nav-item" onClick={() => { location.hash = '#/reg' }}><span>▦</span><span className="label">挂号 / 收费</span></button>
           <button className="nav-item" onClick={() => setModal({ type: 'assistant' })}><span>✧</span><span className="label">AI 助手</span></button>
           {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'users' })}><span>◉</span><span className="label">账号发放</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => openAudit()}><span>▦</span><span className="label">审计日志</span></button>}

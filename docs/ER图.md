@@ -14,10 +14,6 @@ erDiagram
     PATIENT ||--o{ TRANSFER : "转科申请"
     USER ||--o{ AUDIT_LOG : "操作留痕"
     USER ||--o{ TEMPLATE : "维护模板"
-    USER ||--o{ SCHEDULE : "排班号源"
-    SCHEDULE ||--o{ REG_ORDER : "号源挂号"
-    PATIENT ||--o{ REG_ORDER : "挂号"
-    PRESCRIPTION ||--o| CHARGE : "收费"
 
     PATIENT {
         string id PK
@@ -142,52 +138,6 @@ erDiagram
         text detail
         string ip
         datetime created_at
-    }
-    DEPARTMENT {
-        string id PK
-        string name "唯一"
-        string location "位置"
-        text intro "简介"
-        bool active "是否启用"
-    }
-    SCHEDULE {
-        string id PK
-        string doctor_id FK
-        string doctor
-        string dept
-        string date
-        string period "上午/下午/夜间"
-        int total "号源总量"
-        int remaining "剩余号源=挂号的库存"
-        float fee "挂号费"
-        string status "可挂号/已停诊"
-        string created_at
-    }
-    REG_ORDER {
-        string id PK
-        string patient_id FK
-        string patient_name
-        string schedule_id FK
-        string dept
-        string doctor
-        string date
-        string period
-        int seq "当日序号"
-        float fee
-        string pay_status "未收费/已收费/已退费"
-        string status "待诊/已就诊/已退号"
-        string created_at
-    }
-    CHARGE {
-        string id PK
-        string prescription_id FK
-        string patient_id
-        string patient_name
-        float total "总金额"
-        string pay_method "现金/微信/支付宝/医保卡/银行卡"
-        string cashier "收费员"
-        string status "已收费/已退费"
-        string created_at
     }
 ```
 

@@ -85,19 +85,4 @@ export const api = {
   aiStatus: () => request('/api/ai/status'),
   assistant: (question, patientId) =>
     request('/api/assistant', { method: 'POST', body: { question, patientId: patientId || null } }),
-  // 挂号 / 号源 / 收费
-  departments: () => request('/api/departments'),
-  createDepartment: (payload) => request('/api/departments', { method: 'POST', body: payload }),
-  schedules: (params = {}) => {
-    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
-    return request(`/api/schedules${q ? `?${q}` : ''}`)
-  },
-  createSchedule: (payload) => request('/api/schedules', { method: 'POST', body: payload }),
-  registrations: () => request('/api/registrations'),
-  createRegistration: (payload) => request('/api/registrations', { method: 'POST', body: payload }),
-  refundRegistration: (id, reason) => request(`/api/registrations/${id}/refund`, { method: 'POST', body: { reason } }),
-  charges: () => request('/api/charges'),
-  createCharge: (payload) => request('/api/charges', { method: 'POST', body: payload }),
-  refundCharge: (id, reason) => request(`/api/charges/${id}/refund`, { method: 'POST', body: { reason } }),
-  pendingPrescriptions: () => request('/api/dashboard/detail?kind=prescriptions'),
 }
