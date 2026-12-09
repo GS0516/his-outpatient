@@ -937,6 +937,11 @@ body {
 .stock-low { color: #a56500; font-weight: 600; }
 .stock-out { color: #bc3b48; font-weight: 600; }
 
+/* 效期标红/标黄：临期=黄、过期=红 */
+.expiry-chip { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 11px; border: 1px solid transparent; }
+.expiry-near { color: #a56500; background: #fff7ea; border-color: #f6e0b8; font-weight: 600; }
+.expiry-expired { color: #bc3b48; background: #fdf1f2; border-color: #f4c9cf; font-weight: 600; }
+
 /* ---------------- AI 助手双模式切换 ---------------- */
 .fx-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
@@ -957,3 +962,21 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
 }
 .fx-tab.on span { color: #3f6a80; }
+
+/* ---------------- 挂号收费页 ---------------- */
+.toast {
+  position: fixed; top: 16px; right: 16px; z-index: 1000;
+  padding: 11px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(15, 42, 61, .14); animation: toast-in .2s ease;
+}
+.toast-ok { background: #eefaf4; color: #0b7d5e; border: 1px solid #c6ebda; }
+.toast-danger { background: #fdf1f2; color: #bc3b48; border: 1px solid #f4c9cf; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 14px 16px; }
+.dept-chip { padding: 12px 14px; border-radius: 10px; background: #f8fbfe; border: 1px solid #e6edf6; display: flex; flex-direction: column; gap: 3px; }
+.dept-chip .nm { font-size: 13px; font-weight: 650; }
+.dept-chip .sub { font-size: 11px; color: var(--muted); }
+
+.input-sm { height: 30px; font-size: 12px; padding: 0 10px; }
+.select-sm { height: 30px; font-size: 12px; padding: 0 26px 0 10px; }

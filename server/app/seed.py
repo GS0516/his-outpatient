@@ -179,10 +179,22 @@ def seed(db: Session) -> None:
             ("Y0027", "葡萄糖酸钙", "", "1g/10ml", "注射剂", "支", 4.2, 2.2, "甲", 180, 40, "", 2, "g/日", "静推 1g 缓慢", "低钙血症、过敏辅助", "高钙血症、洋地黄中毒禁用"),
             ("Y0030", "碳酸钙", "钙尔奇", "600mg×60片", "片剂", "瓶", 42.0, 28.5, "乙", 140, 40, "", 1.2, "g/日", "口服 1片 每日一次", "钙缺乏症、骨质疏松", "高钙血症禁用"),
         ]
+        # 效期演示数据：绝大多数药品效期充足，特意让两款「临期」、两款「过期」，
+        # 便于演示「开方时临期提示、过期硬拦截」的效期管控效果。
+        # 其余统一为远期效期。
+        from datetime import date, timedelta
+        _today = date.today()
+        _EXPIRY_DEMO = {
+            "Y0006": (_today + timedelta(days=45)).isoformat(),   # 布洛芬：临期
+            "Y0014": (_today + timedelta(days=20)).isoformat(),   # 阿司匹林：临期
+            "Y0022": (_today - timedelta(days=30)).isoformat(),   # 氯吡格雷：过期
+            "Y0024": (_today - timedelta(days=5)).isoformat(),    # 胺碘酮：过期
+        }
         db.add_all([
             Drug(code=r[0], generic=r[1], trade=r[2], spec=r[3], form=r[4], unit=r[5], price=r[6], cost=r[7],
                  ins=r[8], stock=r[9], low=r[10], allergen=r[11], max_dose=r[12], dose_unit=r[13],
-                 usage=r[14], indication=r[15], contra=r[16], batch="B2409", expiry="2027-09-30")
+                 usage=r[14], indication=r[15], contra=r[16],
+                 batch="B2409", expiry=_EXPIRY_DEMO.get(r[0], "2027-09-30"))
             for r in rows
         ])
 

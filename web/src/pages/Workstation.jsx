@@ -343,6 +343,7 @@ export default function Workstation({ user, onLogout }) {
         </div>
         <nav className="side-nav">
           <button className="nav-item on"><span>▤</span><span className="label">门诊医生工作站</span></button>
+          <button className="nav-item" onClick={() => { location.hash = '#/reg' }}><span>▦</span><span className="label">挂号 / 收费</span></button>
           <button className="nav-item" onClick={() => setModal({ type: 'assistant' })}><span>✧</span><span className="label">AI 助手</span></button>
           {!isDoctor && <button className="nav-item" onClick={() => setModal({ type: 'users' })}><span>◉</span><span className="label">账号发放</span></button>}
           {!isDoctor && <button className="nav-item" onClick={() => openAudit()}><span>▦</span><span className="label">审计日志</span></button>}
@@ -1086,10 +1087,10 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
     const load = () => api.drugStock().then((d) => {
       if (!alive) return
       const map = {}
-      ;(d.drugs || []).forEach((x) => { map[x.code] = x.stock })
+      ;(d.drugs || []).forEach((x) => { map[x.code] = { stock: x.stock, expiry: x.expiry, expiryStatus: x.expiryStatus } })
       setStockMap(map)
       setStockAt(d.serverTime || '')
-      onStock && onStock(map)
+      onStock && onStock(Object.fromEntries(Object.entries(map).map(([k, v]) => [k, v.stock])))
     }).catch(() => {})
     load()
     // 弹窗开着时定期刷新，多人开方时也能看到最新库存
@@ -1104,7 +1105,14 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
   }, [draft])
 
   const rows = dicts.drugs.filter((d) => !q || (d.name + d.generic + d.code + (d.trade || '')).toLowerCase().includes(q.toLowerCase()))
-  const liveOf = (d) => (stockMap && stockMap[d.code] !== undefined ? stockMap[d.code] : d.stock)
+  const liveOf = (d) => {
+    const info = stockMap && stockMap[d.code]
+    return info ? info.stock : d.stock
+  }
+  const expiryOf = (d) => {
+    const info = stockMap && stockMap[d.code]
+    return info ? { expiry: info.expiry, status: info.expiryStatus } : { expiry: d.expiry, status: d.expiryStatus }
+  }
 
   return (
     <div>
@@ -1116,6 +1124,7 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
         <span className="tiny muted">
           库存实时更新{stockAt ? ` · ${stockAt.slice(11)}` : ''}
         </span>
+        <span className="tiny muted">临期标黄 · 过期标红</span>
       </div>
       <div className="pick-list" style={{ marginTop: 10 }}>
         {rows.map((d) => {
@@ -1123,6 +1132,9 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
           const used = usedMap[d.code] || 0
           const remain = stock - used
           const short = remain <= 0
+          const ex = expiryOf(d)
+          const expired = ex.status === '过期'
+          const near = ex.status === '临期'
           return (
             <button key={d.code} className="pick" onClick={() => onPick(d)}>
               <span style={{ flex: 1, minWidth: 0 }}>
@@ -1132,6 +1144,11 @@ function DrugPicker({ dicts, onPick, draft, sel, onStock }) {
                   <span className={short ? 'stock-out' : remain <= 5 ? 'stock-low' : 'stock-ok'}>
                     库存 {stock}{used ? `（本单已占 ${used}）` : ''}，剩余可开 {Math.max(0, remain)}
                   </span>
+                  {ex.expiry && (
+                    <span className={'expiry-chip ' + (expired ? 'expiry-expired' : near ? 'expiry-near' : '')}>
+                      效期 {ex.expiry}{expired ? ' · 已过期' : near ? ' · 临期' : ''}
+                    </span>
+                  )}
                 </span>
               </span>
             </button>
