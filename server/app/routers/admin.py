@@ -63,6 +63,8 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
     has_header = any(k in lines[0] for k in ("通用名", "药品名称", "generic"))
     start = 1 if has_header else 0
 
+    # 兼容旧模板：前 7 列为必填；第 8、9 列为可选的批次与效期。
+    # 未提供时批次默认按导入日期生成，效期留空（不再伪造固定值）。
     ok, failed, duplicates = 0, [], []
     seen: set[tuple[str, str]] = set()
     for idx in range(start, len(lines)):
@@ -72,6 +74,8 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
             failed.append({"line": line_no, "raw": lines[idx], "reason": "列数不足（需 7 列）"})
             continue
         generic, trade, spec, form, price_s, ins, stock_s = cols[:7]
+        batch = cols[7] if len(cols) > 7 else ""
+        expiry = cols[8] if len(cols) > 8 else ""
         if not generic or not spec or not form or not price_s or not ins:
             failed.append({"line": line_no, "raw": lines[idx], "reason": "必填项缺失（通用名/规格/剂型/单价/医保类别）"})
             continue
@@ -92,6 +96,12 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
         if ins not in ("甲", "乙", "自费"):
             failed.append({"line": line_no, "raw": lines[idx], "reason": f"医保类别只能是 甲/乙/自费：{ins}"})
             continue
+        if expiry:
+            try:
+                datetime.strptime(expiry, "%Y-%m-%d")
+            except ValueError:
+                failed.append({"line": line_no, "raw": lines[idx], "reason": f"效期格式应为 YYYY-MM-DD：{expiry}"})
+                continue
         if (generic, spec) in seen or db.query(Drug).filter(Drug.generic == generic, Drug.spec == spec).first():
             duplicates.append({"line": line_no, "name": generic, "reason": "同通用名同规格已存在"})
             continue
@@ -101,7 +111,7 @@ async def import_drugs(request: Request, file: UploadFile = File(...), encoding:
             code = f"Y9{ok + 1:03d}{len(duplicates) + len(failed)}"
         db.add(Drug(code=code, generic=generic, trade=trade, spec=spec, form=form, unit="盒",
                     price=price, cost=round(price * 0.72, 2), ins=ins, stock=stock, low=max(10, stock // 5),
-                    batch="IMP" + datetime.now().strftime("%Y%m%d"), expiry="2027-12-31",
+                    batch=batch or ("IMP" + datetime.now().strftime("%Y%m%d")), expiry=expiry,
                     usage="遵医嘱", indication="批量导入，待维护", contra="待维护"))
         ok += 1
 

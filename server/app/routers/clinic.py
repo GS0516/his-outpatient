@@ -17,8 +17,8 @@ from ..schemas import (AdmissionCancelIn, AdmissionIn, ItemIn, SurgeryCancelIn,
                          SurgeryIn, TemplateIn, TransferCancelIn, TransferIn, VisitIn, VoidIn)
 from ..security import (audit, doctor_level, get_current_user, require_level,
                          require_roles)
-from ..services import (StockShortage, apply_stock, diagnosis_text, money, price_entries,
-                        reserve_stock, review)
+from ..services import (StockShortage, apply_stock, check_expiry, diagnosis_text, expiry_status,
+                        lookup, money, price_entries, reserve_stock, review)
 
 router = APIRouter(prefix="/api", tags=["clinic"])
 
@@ -114,6 +114,7 @@ def dicts(user: User = Depends(get_current_user), db: Session = Depends(get_db))
         return {"code": d.code, "name": d.generic + ("（" + d.trade + "）" if d.trade else ""),
                 "generic": d.generic, "trade": d.trade, "spec": d.spec, "form": d.form,
                 "unit": d.unit, "price": d.price, "ins": d.ins, "stock": d.stock,
+                "batch": d.batch, "expiry": d.expiry, "expiryStatus": expiry_status(d),
                 "allergen": d.allergen, "maxDose": d.max_dose, "doseUnit": d.dose_unit,
                 "usage": d.usage, "indication": d.indication, "contra": d.contra}
 
@@ -212,6 +213,16 @@ def create_visit(payload: VisitIn, request: Request,
     lines, total, errors = price_entries(db, entries)
     if errors:
         raise HTTPException(status_code=400, detail="明细有误：" + "；".join(e["reason"] for e in errors))
+
+    # 效期硬拦截：过期药品禁止开方（临期只提示、不拦截）
+    drug_entries = [e for e in entries if (getattr(e, "kind", "drug") or "drug") == "drug"]
+    expired = [x for x in check_expiry([lookup(db, "drug", getattr(e, "code", "")) for e in drug_entries])
+               if x["status"] == "过期"]
+    if expired:
+        raise HTTPException(
+            status_code=409,
+            detail="存在已过效期药品，禁止开方：" + "；".join(
+                f"{x['name']}（效期 {x['expiry'] or '未登记'}）" for x in expired))
 
     stamp = datetime.now()
     suffix = new_suffix()
@@ -785,7 +796,7 @@ def drugs_stock(user: User = Depends(get_current_user), db: Session = Depends(ge
     rows = db.query(Drug.code, Drug.generic, Drug.trade, Drug.spec, Drug.form,
                     Drug.unit, Drug.price, Drug.ins, Drug.stock, Drug.allergen,
                     Drug.max_dose, Drug.dose_unit, Drug.usage, Drug.indication,
-                    Drug.contra).order_by(Drug.code).all()
+                    Drug.contra, Drug.batch, Drug.expiry).order_by(Drug.code).all()
     return {
         "serverTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "drugs": [{
@@ -795,6 +806,8 @@ def drugs_stock(user: User = Depends(get_current_user), db: Session = Depends(ge
             "unit": r[5], "price": r[6], "ins": r[7], "stock": r[8],
             "allergen": r[9] or "", "maxDose": r[10], "doseUnit": r[11] or "",
             "usage": r[12] or "", "indication": r[13] or "", "contra": r[14] or "",
+            "batch": r[15] or "", "expiry": r[16] or "",
+            "expiryStatus": expiry_status(db.get(Drug, r[0])),
         } for r in rows],
     }
 
@@ -824,6 +837,7 @@ def drug_consult(code: str, user: User = Depends(get_current_user), db: Session 
         "maxDose": drug.max_dose, "doseUnit": drug.dose_unit,
         "usage": drug.usage, "indication": drug.indication, "contra": drug.contra,
         "allergen": drug.allergen, "stock": drug.stock,
+        "batch": drug.batch, "expiry": drug.expiry, "expiryStatus": expiry_status(drug),
         "interactions": interactions,
         "classAlerts": [{"allergen": d.allergen, "name": d.generic}
                         for d in allergies if d.allergen == drug.allergen],

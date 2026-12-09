@@ -1,6 +1,7 @@
 """种子数据：用户、患者、药品/处置/材料字典、历史就诊、模板。"""
 import os
 import secrets
+from datetime import datetime
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from .config import IS_PROD
 from .demo_data import DEPT_DOCTORS, DEPT_PATIENTS, DEMO_DOCTOR_PASSWORD
 from .masking import ID_PREFIX, id_tail, mask_id
-from .models import Drug, Exam, LabOrder, Material, Patient, Template, Treatment, User, Visit
+from .models import Department, Drug, Exam, LabOrder, Material, Patient, Schedule, Template, Treatment, User, Visit
 from .security import hash_password, verify_password
 
 # 演示口令：仅用于开发/演示；生产由 SEED_* 环境变量注入，未注入则随机生成
@@ -292,5 +293,62 @@ def seed(db: Session) -> None:
     seed_dept_doctors(db)
     seed_dept_patients(db)
     normalize_id_masks(db)
+    seed_departments(db)
+    seed_schedules(db)
 
     db.commit()
+
+
+def seed_departments(db: Session) -> int:
+    """补齐科室目录（核心实体 6：名称、位置、简介）。返回新增条数。"""
+    rows = [
+        ("D001", "内科", "门诊楼 2 层 A 区", "诊治呼吸、消化、心血管、神经等内科常见病与多发病。"),
+        ("D002", "心血管内科", "门诊楼 2 层 B 区", "冠心病、高血压、心律失常、心力衰竭的诊治。"),
+        ("D003", "神经内科", "门诊楼 3 层 A 区", "脑血管病、头痛、癫痫、帕金森等神经系统疾病。"),
+        ("D004", "消化内科", "门诊楼 3 层 B 区", "胃肠、肝胆胰等消化系统疾病的诊治。"),
+        ("D005", "呼吸内科", "门诊楼 2 层 C 区", "慢性咳嗽、哮喘、慢阻肺、肺部感染等呼吸系统疾病。"),
+        ("D006", "外科", "门诊楼 4 层 A 区", "普外科常见病、多发病的诊断与手术治疗。"),
+        ("D007", "骨科", "门诊楼 4 层 B 区", "骨折、关节、脊柱等运动系统疾病的诊治。"),
+        ("D008", "儿科", "门诊楼 1 层 A 区", "儿童常见病、多发病的诊治与预防保健。"),
+        ("D009", "妇产科", "门诊楼 3 层 C 区", "妇科疾病与孕产期保健。"),
+        ("D010", "皮肤科", "门诊楼 2 层 D 区", "皮肤病的诊断与治疗。"),
+        ("D011", "眼科", "门诊楼 3 层 D 区", "眼病诊治与视力矫治。"),
+        ("D012", "耳鼻喉科", "门诊楼 3 层 E 区", "耳鼻咽喉常见病诊治。"),
+        ("D013", "信息科", "行政楼 1 层", "医院信息系统的运维与管理（非临床科室）。"),
+    ]
+    added = 0
+    for code, name, location, intro in rows:
+        if db.get(Department, code):
+            continue
+        db.add(Department(id=code, name=name, location=location, intro=intro, active=True))
+        added += 1
+        db.flush()
+    return added
+
+
+def seed_schedules(db: Session) -> int:
+    """为每位医生补一张近三天的排班号源（核心实体 7：号源总量、剩余量、时段）。返回新增条数。
+
+    仅演示用：给每位医生生成未来 3 个工作日、上下午各一个号源，
+    每个号源默认 20 个号。号源剩余量即挂号的「库存」。
+    """
+    from datetime import date, timedelta
+
+    added = 0
+    today = date.today()
+    days = [today + timedelta(days=i) for i in range(1, 4)]
+    for u in db.query(User).filter(User.role == "doctor", User.active.is_(True)).all():
+        for n, day in enumerate(days):
+            for period, fee in (("上午", 10.0), ("下午", 10.0)):
+                sid = f"S{u.id[1:]}{n}{'1' if period == '上午' else '2'}"
+                if db.get(Schedule, sid):
+                    continue
+                db.add(Schedule(
+                    id=sid, doctor_id=u.id, doctor=u.name, dept=u.dept,
+                    date=day.strftime("%Y-%m-%d"), period=period,
+                    total=20, remaining=20, fee=fee, status="可挂号",
+                    created_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                ))
+                added += 1
+                db.flush()
+    return added

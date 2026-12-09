@@ -151,3 +151,33 @@ class TransferCancelIn(ApiModel):
 class DrugConsultIn(ApiModel):
     """用药咨询（规范第三条第 3 款：药品剂量、相互作用、配伍禁忌、适应症等）。"""
     code: str = Field(min_length=1, max_length=16)
+
+
+# ---------------------------------------------------------------- 挂号 / 号源 / 收费
+class DepartmentIn(ApiModel):
+    name: str = Field(min_length=1, max_length=64)
+    location: str = Field(default="", max_length=128)
+    intro: str = Field(default="", max_length=2000)
+
+
+class ScheduleIn(ApiModel):
+    doctor_id: str = Field(min_length=1, max_length=32)
+    date: str = Field(min_length=1, max_length=16)          # YYYY-MM-DD
+    period: str = Field(default="上午", max_length=16)
+    total: int = Field(default=20, ge=1, le=500)            # 号源总量
+    fee: float = Field(default=0, ge=0, le=100000)          # 挂号费
+    status: str = Field(default="可挂号", max_length=16)
+
+
+class RegOrderIn(ApiModel):
+    schedule_id: str = Field(min_length=1, max_length=32)
+    patient_id: str = Field(min_length=1, max_length=32)
+
+
+class ChargeIn(ApiModel):
+    prescription_id: str = Field(min_length=1, max_length=32)
+    pay_method: str = Field(min_length=1, max_length=32)
+
+
+class RefundIn(ApiModel):
+    reason: str = Field(default="", max_length=200)

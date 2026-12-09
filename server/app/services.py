@@ -1,4 +1,6 @@
 """业务规则：服务端划价、合理用药审查、诊断文本。金额只认数据库字典价。"""
+from datetime import date
+
 from sqlalchemy.orm import Session
 
 from .catalog import ICD, INTERACTIONS
@@ -7,6 +9,61 @@ from .models import Drug, Material, Treatment
 
 def money(n) -> float:
     return round(float(n or 0) + 1e-9, 2)
+
+
+# ---------------------------------------------------------------- 效期管控
+EXPIRE_WARN_DAYS = 90          # 效期不足 90 天视为「临期」，前端标黄提醒
+EXPIRED_DAYS = 0               # 已过期（<= 今天）
+
+
+def _parse_expiry(expiry: str) -> date | None:
+    """把字符串效期解析为 date；无法解析返回 None（视为未登记效期）。"""
+    if not expiry:
+        return None
+    try:
+        return date.fromisoformat(expiry)
+    except ValueError:
+        return None
+
+
+def expiry_status(drug) -> str:
+    """返回药品效期状态：正常 / 临期 / 过期 / 未登记。"""
+    d = _parse_expiry(drug.expiry)
+    if d is None:
+        return "未登记"
+    today = date.today()
+    if d < today:
+        return "过期"
+    if (d - today).days < EXPIRE_WARN_DAYS:
+        return "临期"
+    return "正常"
+
+
+def expiry_days_left(drug) -> int | None:
+    """剩余有效天数；未登记效期返回 None。"""
+    d = _parse_expiry(drug.expiry)
+    if d is None:
+        return None
+    return (d - date.today()).days
+
+
+def check_expiry(drugs: list[Drug]) -> list[dict]:
+    """校验药品效期，返回过期/临期明细 [{code, name, expiry, status, daysLeft}]。
+
+    - 过期：禁止开方（提交时硬拦截，返回 409）。
+    - 临期：允许开方，但审查阶段给出 warn 提示。
+    """
+    out: list[dict] = []
+    for d in drugs:
+        if d is None:
+            continue
+        st = expiry_status(d)
+        if st in ("过期", "临期"):
+            out.append({
+                "code": d.code, "name": d.generic, "expiry": d.expiry or "",
+                "status": st, "daysLeft": expiry_days_left(d),
+            })
+    return out
 
 
 def lookup(db: Session, kind: str, code: str):
@@ -154,7 +211,7 @@ def diagnosis_text(diags: list[str]) -> str:
 
 
 def review(db: Session, patient, items) -> list[dict]:
-    """五维审查：过敏、相互作用、剂量、禁忌、重复用药。"""
+    """五维审查：过敏、相互作用、剂量、禁忌、重复用药，外加效期管控。"""
     issues: list[dict] = []
     seen: dict[str, str] = {}
     drugs = [db.get(Drug, getattr(i, "code", None) or (i.get("code") if isinstance(i, dict) else None)) for i in items or []]
@@ -162,6 +219,15 @@ def review(db: Session, patient, items) -> list[dict]:
 
     for d in drugs:
         dname = getattr(d, "name", None) or d.generic
+        # 效期管控：过期禁止、临期提醒
+        est = expiry_status(d)
+        if est == "过期":
+            issues.append({"level": "danger", "title": "药品已过效期",
+                           "text": f"{dname} 效期 {d.expiry or '未登记'} 已过，禁止开方。"})
+        elif est == "临期":
+            issues.append({"level": "warn", "title": "药品临期",
+                           "text": f"{dname} 效期 {d.expiry} 不足 {EXPIRE_WARN_DAYS} 天，请谨慎开方。"})
+
         if patient and patient.allergy and d.allergen and patient.allergy == d.allergen:
             issues.append({"level": "danger", "title": "药物过敏",
                            "text": f"患者过敏史【{patient.allergy}】，{dname} 属同类药物，禁用。"})
