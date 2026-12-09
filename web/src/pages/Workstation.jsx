@@ -452,7 +452,7 @@ export default function Workstation({ user, onLogout }) {
                     <ul>
                       <li>选中后自动带出基本信息、过敏史与生命体征</li>
                       <li>病历、诊断、处方在同一张工作表里完成</li>
-                      <li>提交前会做五维用药审查与金额核算</li>
+                      <li>提交前会做六维用药审查与金额核算</li>
                     </ul>
                   </div>
                 </div>
