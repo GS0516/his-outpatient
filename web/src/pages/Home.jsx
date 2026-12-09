@@ -4,7 +4,7 @@ import './home.css'
 const FEATURES = [
   ['自动获取信息', '患者、诊疗、医生、费用、用药五类信息自动带入，减少重复录入。'],
   ['九类诊疗动作', '病历、检查、检验、诊断、处方、处置、材料、手术、收入院。'],
-  ['处方自动监测', '过敏、相互作用、剂量、禁忌、重复用药五维实时提示。'],
+  ['处方自动监测', '过敏、相互作用、剂量、禁忌、重复用药、效期六维实时提示。'],
   ['字典与模板', '药品字典检索；科室模板套用、保存与删除。'],
   ['完整性与锁定', '缺主诉/诊断/明细不可提交；提交后锁定，只能作废重开。'],
   ['医嘱备注', '病历备注与处方用法，随打印文书一并输出。'],
@@ -20,15 +20,15 @@ const FLOW = [
   ['02', '病历', '主诉、现病史、既往史、体格检查'],
   ['03', '诊断', 'ICD-10 编码，多诊断可增删'],
   ['04', '处方', '药品/处置/材料，实时划价'],
-  ['05', '审查', '五维用药检查，分级提示'],
+  ['05', '审查', '六维用药检查，分级提示'],
   ['06', '提交', '事务写入、锁定、传送、可打印'],
 ]
 
 const TICKER = [
   '门诊病历', 'ICD-10 诊断', '处方笺', '处置单', '卫生材料', '检验申请',
   '检查申请', '合理用药审查', '过敏拦截', '相互作用', '剂量校验', '重复用药',
-  '提交锁定', '作废留痕', '审计日志', '药品字典', '科室模板', '费用核算',
-  '医保类别', '票据打印', '检验趋势', '分级权限', '批量导入', '智能分诊',
+  '效期管控', '提交锁定', '作废留痕', '审计日志', '药品字典', '科室模板', '费用核算',
+  '挂号号源', '收费退费', '医保类别', '票据打印', '检验趋势', '分级权限', '批量导入', '智能分诊',
 ]
 
 const ROLES = [
@@ -119,12 +119,12 @@ export default function Home({ user, onStart }) {
             <div><b>11</b><span>规范功能条目</span></div>
             <div><b>{String(hits).padStart(2, '0')}</b><span>ICD-10 诊断</span></div>
             <div><b>19</b><span>药品字典</span></div>
-            <div><b>5</b><span>用药审查维度</span></div>
+            <div><b>6</b><span>用药审查维度</span></div>
           </div>
         </div>
 
         <div className="hp-hero-r">
-          <div className="hp-float hp-float--a"><b>五维</b><span>用药审查</span></div>
+          <div className="hp-float hp-float--a"><b>六维</b><span>用药审查</span></div>
           <div className="hp-float hp-float--b"><b>0.4s</b><span>事务提交</span></div>
           <div className="hp-float hp-float--c"><b>100%</b><span>操作留痕</span></div>
           <div className="hp-card fx-sheen">
@@ -175,7 +175,7 @@ export default function Home({ user, onStart }) {
       <section className="hp-stats hp-reveal">
         <div><b>11</b><span>规范功能条目</span></div>
         <div><b>2</b><span>角色（医生 / 管理员）</span></div>
-        <div><b>7</b><span>在诊患者</span></div>
+        <div><b>28</b><span>在诊患者</span></div>
         <div><b>100%</b><span>院内本地部署</span></div>
       </section>
 
@@ -275,12 +275,12 @@ export default function Home({ user, onStart }) {
 
       <section className="hp-cta hp-reveal">
         <h2>用真实数据走一遍门诊</h2>
-        <p>7 位患者、19 种药品、3 次历史就诊已就绪。写病历、下诊断、开处方，看审查与金额如何实时变化。</p>
+        <p>28 位患者、19 种药品、5 次历史就诊已就绪。写病历、下诊断、开处方，看审查与金额如何实时变化。</p>
         <div className="hp-actions center">
           <button className="btn btn-primary btn-lg" onClick={onStart}>进入系统</button>
           <button className="btn btn-ghost btn-lg" onClick={() => scrollTo('features')}>查看功能</button>
         </div>
-        <div className="hp-cta__note">演示账号 doctor / admin · 口令由管理员提供</div>
+        <div className="hp-cta__note">演示账号 doctor / admin · 口令请向管理员获取</div>
       </section>
 
       <footer className="hp-foot">
@@ -289,7 +289,7 @@ export default function Home({ user, onStart }) {
           <div><b>门诊医生工作站</b><small>HIS · OUTPATIENT · v3.1.0</small></div>
         </div>
         <div className="hp-foot__cols">
-          <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>合理用药审查</span></div>
+          <div><b>功能</b><span>门诊病历</span><span>处方与处置</span><span>挂号收费</span><span>合理用药审查</span></div>
           <div><b>规范</b><span>第三章 1–11 款</span><span>ICD-10</span><span>医保类别</span></div>
           <div><b>保障</b><span>数据院内存储</span><span>分级授权</span><span>操作留痕</span></div>
         </div>

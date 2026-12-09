@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="HIS · 门诊医生工作站",
-    version="3.0.0",
+    version="3.1.0",
     lifespan=lifespan,
     docs_url="/docs" if DOCS_ENABLED else None,
     redoc_url="/redoc" if DOCS_ENABLED else None,
@@ -107,7 +107,7 @@ def health():
         db_ok = False
     body = {"status": "ok" if db_ok else "degraded"}
     if not IS_PROD:                      # 生产不对外暴露组件与版本
-        body.update({"app": "his", "version": "3.0.0", "db": db_ok})
+        body.update({"app": "his", "version": "3.1.0", "db": db_ok})
     return body
 
 

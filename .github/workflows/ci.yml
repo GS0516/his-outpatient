@@ -16,6 +16,15 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: server/requirements.txt
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 构建前端产物（供缓存头测试使用）
+        run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: web
       - run: pip install -r server/requirements.txt
       - name: pytest
         working-directory: server

@@ -1,7 +1,17 @@
 """安全加固回归：数量边界、科室级越权、登录锁定、安全响应头、审计参数、上传上限。"""
 import io
+from pathlib import Path
+
+import pytest
 
 from app import ratelimit
+
+# 静态前端产物路径（server/tests/../.. = 项目根）
+_WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist" / "index.html"
+requires_dist = pytest.mark.skipif(
+    not _WEB_DIST.exists(),
+    reason="web/dist 未构建（无前端产物），缓存头测试需要真实 index.html",
+)
 
 
 def review_payload(qty, patient="P202612101"):
@@ -78,6 +88,7 @@ def test_security_headers(client):
     assert h["Referrer-Policy"] == "no-referrer"
 
 
+@requires_dist
 def test_entry_html_not_cached(client):
     """入口页必须完全禁止缓存。
 
@@ -91,6 +102,7 @@ def test_entry_html_not_cached(client):
     assert "no-cache" in cc
 
 
+@requires_dist
 def test_hashed_assets_cached_long(client):
     """带内容哈希的静态资源可以长缓存。"""
     idx = client.get("/").text
